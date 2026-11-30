@@ -43,6 +43,7 @@ from simReco_muraves.io.provenance_tree import attach_provenance
 from simReco_muraves.tracking.event_builder_adapter import (
     build_tracking_events,
 )
+from simReco_muraves.tracking.reconstruction_adapter import depth_parameters
 from simReco_muraves.tracking.tracking_pipeline_adapter import (
     run_tracking_pipeline,
 )
@@ -354,6 +355,7 @@ def process_clustered_file(
     print(f"Tracking events : {len(events):,}")
 
     configuration = get_reco_config(chain="simulation")
+    print(f"Depth of 2-bar clusters: {depth_parameters(configuration, geometry.detector)}")
 
     results = run_tracking_pipeline(
         events,
@@ -366,6 +368,8 @@ def process_clustered_file(
         proximity_cut_xy=PROXIMITY_CUT_XY,
         tracking_cfg=configuration["tracking"],
         strips_cfg=configuration["strips"],
+        reco_cfg=configuration,
+        detector=geometry.detector,
     )
 
     print(f"Tracking results: {len(results):,}")
@@ -391,9 +395,8 @@ def process_clustered_file(
                 "sigma_y": SIGMA_Y,
                 "proximity_cut_xz": PROXIMITY_CUT_XZ,
                 "proximity_cut_xy": PROXIMITY_CUT_XY,
-                # The shared configuration enables it, but the simulation
-                # does not pass cluster depths to MakeTracks yet (#32).
-                "depth_correction_applied": False,
+                # Method B: 2-bar clusters fitted at their depth (#32).
+                **depth_parameters(configuration, geometry.detector),
             },
             recorded_as=output_file,
         )

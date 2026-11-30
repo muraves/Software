@@ -125,6 +125,8 @@ GEOMETRY = dict(
     proximity_cut_xy=0.0175,
     tracking_cfg={},
     strips_cfg={},
+    reco_cfg={"depth_correction": {}},
+    detector="NERO",
 )
 
 

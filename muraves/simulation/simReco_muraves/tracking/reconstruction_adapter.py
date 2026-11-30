@@ -7,6 +7,7 @@ from ..models.tracking_event import TrackingEvent
 from ..nested_access import MISSING_VALUE, nested_value_or_missing
 
 from muraves_lib.reco.angular_coordinates import TrackAngularCoordinates
+from muraves_lib.reco.depth import face_orientation_for, plane_depths
 from muraves_lib.reco.tracking import MakeTracks
 
 from simReco_muraves.time_expansion import time_expansions
@@ -19,6 +20,47 @@ TEXP_NULL_TRUE = 1
 TEXP_NULL_FALSE = 0
 
 
+def depth_parameters(reco_cfg: dict, detector: str) -> dict:
+    """What the provenance records about the depth correction of this run."""
+    orientation = {
+        view: face_orientation_for(reco_cfg, detector, view) for view in ("z", "y")
+    }
+    applied = any(value is not None for value in orientation.values())
+    return {
+        "depth_correction_applied": applied,
+        "depth_face_orientation": orientation,
+        "depth_h_over_p": (
+            float(reco_cfg["depth_correction"]["h_over_p"]) if applied else None
+        ),
+    }
+
+
+def event_depths(
+    event: TrackingEvent,
+    view: str,
+    reco_cfg: dict,
+    detector: str,
+) -> list[list[float]]:
+    """Depth Xc [m] of every cluster of one view, planes 1 to 4 (method B).
+
+    The same call as the data chain (MURAVES_reco.py): plane_depths reads the
+    switch and h/p (depth_correction) and this chain's face orientation
+    (depth_face_orientation). Non-zero only for 2-bar clusters; all zeros
+    when the correction is disabled.
+    """
+    planes = [getattr(event, f"{view}{plane}") for plane in range(1, 5)]
+    return [
+        plane_depths(
+            reco_cfg,
+            detector,
+            view,
+            [c.cluster_position for c in clusters],
+            [c.cluster_size for c in clusters],
+        )
+        for clusters in planes
+    ]
+
+
 def run_tracking_xz(
     event: TrackingEvent,
     x_pos: list[float],
@@ -27,7 +69,11 @@ def run_tracking_xz(
     proximity_cut_xz: float,
     tracking_cfg: dict,
     strips_cfg: dict | None = None,
+    depths: list[list[float]] | None = None,
 ):
+    # depths: one list per plane (event_depths); None fits every cluster
+    # at the plane centre (MakeTracks warns if the correction is enabled).
+    depth_1, depth_2, depth_3, depth_4 = depths if depths is not None else [None] * 4
     return MakeTracks(
         [c.cluster_position for c in event.z1],
         [c.cluster_position for c in event.z2],
@@ -48,6 +94,10 @@ def run_tracking_xz(
         sigma_z,
         tracking_cfg=tracking_cfg,
         strips_cfg=strips_cfg,
+        depth_1=depth_1,
+        depth_2=depth_2,
+        depth_3=depth_3,
+        depth_4=depth_4,
     )
 
 
@@ -59,7 +109,11 @@ def run_tracking_xy(
     proximity_cut_xy: float,
     tracking_cfg: dict,
     strips_cfg: dict | None = None,
+    depths: list[list[float]] | None = None,
 ):
+    # depths: one list per plane (event_depths); None fits every cluster
+    # at the plane centre (MakeTracks warns if the correction is enabled).
+    depth_1, depth_2, depth_3, depth_4 = depths if depths is not None else [None] * 4
     return MakeTracks(
         [c.cluster_position for c in event.y1],
         [c.cluster_position for c in event.y2],
@@ -80,6 +134,10 @@ def run_tracking_xy(
         sigma_y,
         tracking_cfg=tracking_cfg,
         strips_cfg=strips_cfg,
+        depth_1=depth_1,
+        depth_2=depth_2,
+        depth_3=depth_3,
+        depth_4=depth_4,
     )
 
 
@@ -172,7 +230,20 @@ def reconstruct_event(
     proximity_cut_xy: float,
     tracking_cfg: dict,
     strips_cfg: dict | None = None,
+    reco_cfg: dict | None = None,
+    detector: str | None = None,
 ) -> TrackingResult:
+    """Track one event. With reco_cfg (the simulation chain's configuration)
+    and detector, 2-bar clusters are fitted at their depth (method B, as the
+    data chain); without them, at the plane centre."""
+
+    if (reco_cfg is None) != (detector is None):
+        raise ValueError("reco_cfg and detector go together: give both or neither")
+
+    depths_z = depths_y = None
+    if reco_cfg is not None:
+        depths_z = event_depths(event, "z", reco_cfg, detector)
+        depths_y = event_depths(event, "y", reco_cfg, detector)
 
     tracks_xz = run_tracking_xz(
         event,
@@ -182,6 +253,7 @@ def reconstruct_event(
         proximity_cut_xz,
         tracking_cfg,
         strips_cfg,
+        depths_z,
     )
 
     tracks_xy = run_tracking_xy(
@@ -192,6 +264,7 @@ def reconstruct_event(
         proximity_cut_xy,
         tracking_cfg,
         strips_cfg,
+        depths_y,
     )
 
     ntracks_3p_xz = len(tracks_xz.intercepts_3p)
@@ -398,4 +471,6 @@ def reconstruct_event(
         best_track_4p_chi_square_xy=best_track_4p_chi_square_xy,
         best_track_4p_is_texp_null_xz=best_track_4p_is_texp_null_xz,
         best_track_4p_is_texp_null_xy=best_track_4p_is_texp_null_xy,
+        cluster_depths_z=depths_z,
+        cluster_depths_y=depths_y,
     )

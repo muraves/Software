@@ -170,6 +170,14 @@ def test_shared_switch_and_h_over_p():
         assert section["h_over_p"] == pytest.approx(NOMINAL_H_OVER_P)
 
 
+def test_simulation_configuration():
+    """The Geant4 geometry: +1 in both views, for every hodoscope."""
+    cfg = get_reco_config(chain="simulation")
+    for hodoscope in HODOSCOPES:
+        for view in ("z", "y"):
+            assert face_orientation_for(cfg, hodoscope, view) == 1
+
+
 def test_data_configuration():
     cfg = get_reco_config(chain="data")
     for hodoscope in HODOSCOPES:
@@ -179,20 +187,7 @@ def test_data_configuration():
     assert strips["first_strip_pos"] == C0 and strips["adjacent_strips_distance"] == PITCH
 
 
-@pytest.mark.parametrize(
-    "chain",
-    [
-        "data",
-        pytest.param(
-            "simulation",
-            marks=pytest.mark.xfail(
-                reason="simulation chain not connected to the depth correction yet: "
-                "https://github.com/muraves/Software/issues/32 (remove this marker then)",
-                strict=False,
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize("chain", ["data", "simulation"])
 def test_chains_in_step(chain):
     """With the correction enabled, every hodoscope/view has an orientation in every chain,
     so data and simulation are always reconstructed the same way."""

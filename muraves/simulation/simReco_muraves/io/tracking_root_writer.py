@@ -494,6 +494,13 @@ def tracked_records_to_root_payload(
         r.ClusterPosition_y4 for r in records
     ]
 
+    # Depth Xc [m] of each cluster in the track fit (method B; 0 for
+    # clusters fitted at the plane centre), as ClusterDepth_* of the data.
+    for view in ("z", "y"):
+        for plane in range(1, 5):
+            name = f"ClusterDepth_{view}{plane}"
+            payload[name] = [getattr(r, name) for r in records]
+
     payload["ClusterSize_z2"] = [
         r.ClusterSize_z2 for r in records
     ]
@@ -599,6 +606,18 @@ def _track_cluster_values(clusters, cluster_indices, attribute):
     return [getattr(clusters[index], attribute) for index in cluster_indices]
 
 
+def _cluster_depths(event, result, view):
+    """Depths of the clusters of one view, planes 1..4: those used by the
+    track fit, or zeros when tracking ran without depths."""
+    depths = getattr(result, f"cluster_depths_{view}")
+    if depths is None:
+        return [
+            [0.0] * len(getattr(event, f"{view}{plane}"))
+            for plane in range(1, 5)
+        ]
+    return [list(plane_depths) for plane_depths in depths]
+
+
 def build_tracked_event_record(
     event: TrackingEvent,
     result: TrackingResult,
@@ -614,6 +633,8 @@ def build_tracked_event_record(
     y3 = _plane_payload(event.y3)
     y4 = _plane_payload(event.y4)
 
+    depths_z = _cluster_depths(event, result, "z")
+    depths_y = _cluster_depths(event, result, "y")
 
     return TrackedEventRecord(
         process_id=result.process_id,
@@ -770,6 +791,16 @@ def build_tracked_event_record(
         ClusterPosition_y2=y2["positions"],
         ClusterPosition_y3=y3["positions"],
         ClusterPosition_y4=y4["positions"],
+
+        ClusterDepth_z1=depths_z[0],
+        ClusterDepth_z2=depths_z[1],
+        ClusterDepth_z3=depths_z[2],
+        ClusterDepth_z4=depths_z[3],
+
+        ClusterDepth_y1=depths_y[0],
+        ClusterDepth_y2=depths_y[1],
+        ClusterDepth_y3=depths_y[2],
+        ClusterDepth_y4=depths_y[3],
 
         ClusterSize_z1=z1["sizes"],
         ClusterSize_z2=z2["sizes"],
@@ -972,6 +1003,16 @@ class TrackedEventRecord:
     ClusterPosition_y2: list[float]
     ClusterPosition_y3: list[float]
     ClusterPosition_y4: list[float]
+
+    ClusterDepth_z1: list[float]
+    ClusterDepth_z2: list[float]
+    ClusterDepth_z3: list[float]
+    ClusterDepth_z4: list[float]
+
+    ClusterDepth_y1: list[float]
+    ClusterDepth_y2: list[float]
+    ClusterDepth_y3: list[float]
+    ClusterDepth_y4: list[float]
 
     ClusterSize_z1: list[int]
     ClusterSize_z2: list[int]
