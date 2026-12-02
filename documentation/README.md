@@ -96,7 +96,9 @@ which the reconstruction takes into account; the wiring map is not changed.
 
 :warning: Data reconstructed before this correction (issue
 [#36](https://github.com/muraves/Software/issues/36)) have the Y strip index running along $-y$:
-for them use `Phi_3p_Flipped` / `Phi_4p_Flipped` instead of `Phi_3p` / `Phi_4p`.
+for them use `Phi_3p_Flipped` / `Phi_4p_Flipped` instead of `Phi_3p` / `Phi_4p`. These two
+branches no longer exist in data reconstructed after the correction: `Phi_3p` / `Phi_4p` are
+already the right azimuth.
 
 Which boards form a view is set by `telescope{color}.cfg` (same folder as the map): row $b$ of the
 file describes board $b$, and the `type` column gives its view and module (`x1`/`x2` for Z,

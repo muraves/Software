@@ -13,7 +13,7 @@ from ReadEvent import ReadEvent
 from muraves_lib.reco.cluster_lists import CreateClusterList, DeterministicSmearingRNG
 from muraves_lib.reco.angular_coordinates import TrackAngularCoordinates
 from muraves_lib.reco.tracking import MakeTracks
-from muraves_lib.reco.depth import face_orientation_for, plane_depths
+from muraves_lib.reco.depth import depth_correction_enabled, plane_depths
 from muraves_lib.reco.reco_config import (
     get_reco_config,
     package_config_paths,
@@ -36,14 +36,6 @@ def _mean_rms(values: Sequence[float]) -> tuple[float, float]:
     mean = sum(values) / len(values)
     rms = math.sqrt(sum((value - mean) ** 2 for value in values) / len(values))
     return mean, rms
-
-
-def _mirror_azimuth(phi: float, axis: float = 180.0) -> float:
-    """Reflect an azimuth (degrees, in [0, 360)) around phi == axis."""
-    if phi < 0.0:
-        # Sentinel value (e.g. -1.0) meaning "no track found": leave untouched.
-        return phi
-    return (2.0 * axis - phi) % 360.0
 
 
 def _read_slow_control(
@@ -652,14 +644,10 @@ def run_reconstruction(
     read_events_cfg = cfg["read_event"]
     tracking_cfg = cfg["tracking"]
 
-    # DEPTH OF 2-BAR CLUSTERS (method B, muraves_lib.reco.depth): None = no depths for that view
-    face_orientation_z = face_orientation_for(cfg, color, "z")
-    face_orientation_y = face_orientation_for(cfg, color, "y")
+    # DEPTH OF 2-BAR CLUSTERS (method B, muraves_lib.reco.depth)
     print(
-        f"Depth of 2-bar clusters in the track fit: "
-        f"Z view {'off' if face_orientation_z is None else f'on (face_orientation {face_orientation_z:+d})'}, "
-        f"Y view {'off' if face_orientation_y is None else f'on (face_orientation {face_orientation_y:+d})'}"
-        + (f", h/p {cfg['depth_correction']['h_over_p']:.4f}" if face_orientation_z or face_orientation_y else "")
+        "Depth of 2-bar clusters in the track fit: "
+        + (f"on, h/p {cfg['depth_correction']['h_over_p']:.4f}" if depth_correction_enabled(cfg) else "off")
     )
     # additional parameter available in C++ but not used:
     #const int nInfo = 168;
@@ -1111,14 +1099,14 @@ def run_reconstruction(
 ####################################################################################################################################
 ############################################ DEEPLEY CHECKED UP TO HERE ############################################################
 ####################################################################################################################################
-            # Depth Xc of each cluster (non-zero only for 2-bar clusters, and only when the view's
+            # Depth Xc of each cluster (non-zero only for 2-bar clusters, and only when the
             # correction is on); the track fit uses the point (x_pos + Xc, position + add).
             depths_z = [
-                plane_depths(cfg, color, "z", r.ClustersPositions, r.ClustersSize)
+                plane_depths(cfg, r.ClustersPositions, r.ClustersSize)
                 for r in (results_p1x, results_p2x, results_p3x, results_p4x)
             ]
             depths_y = [
-                plane_depths(cfg, color, "y", r.ClustersPositions, r.ClustersSize)
+                plane_depths(cfg, r.ClustersPositions, r.ClustersSize)
                 for r in (results_p1y, results_p2y, results_p3y, results_p4y)
             ]
 
@@ -1504,8 +1492,6 @@ def run_reconstruction(
                 "Theta_4p": theta_4p,
                 "Phi_3p": phi_3p,
                 "Phi_4p": phi_4p,
-                "Phi_3p_Flipped": _mirror_azimuth(phi_3p),
-                "Phi_4p_Flipped": _mirror_azimuth(phi_4p),
     
                 "BestTrack_3p_xy_index": best_track_xy_ind,
                 "BestTrack_3p_xz_index": best_track_xz_ind,

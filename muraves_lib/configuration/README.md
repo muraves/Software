@@ -19,8 +19,8 @@ not here: they stay next to each workflow, e.g. `muraves/tracks_reconstruction/c
 | File | Sections |
 |---|---|
 | `shared/reco_parameters.json` | `detector_geometry`, `reconstruction`, `strips`, `cluster_lists`, `tracking`, `depth_correction` |
-| `data/data_parameters.json` | `electronics`, `raw_files`, `read_event`, `pedestals`, `slow_control`, `data_runtime`, `depth_face_orientation` |
-| `simulation/simulation_parameters.json` | `digitization`, `depth_face_orientation` |
+| `data/data_parameters.json` | `electronics` (incl. `reverse_strips`), `raw_files`, `read_event`, `pedestals`, `slow_control`, `data_runtime` |
+| `simulation/simulation_parameters.json` | `digitization` |
 
 They are loaded with `muraves_lib.reco.reco_config.get_reco_config(chain=...)`, which
 merges, in order:
@@ -37,7 +37,7 @@ exist in 1 + 2, so a misspelled or misplaced key stops the job instead of being 
 JSON has no comments: keys starting with `_` (`_about`, `_note`) are documentation and
 are ignored by the code.
 
-## `depth_correction` (shared) and `depth_face_orientation` (per chain)
+## `depth_correction` (shared)
 
 Method B for 2-bar clusters ("depth correction"). The bars are triangles with alternating
 orientation, so a cluster of two adjacent strips measures where the muon crosses the face
@@ -50,11 +50,16 @@ cluster position and the bar geometry only (`muraves_lib/reco/depth.py`):
 k      = floor((z_c - first_strip_pos) / pitch)     # lower strip of the pair
 B      = first_strip_pos + (k + 1/2) * pitch        # shared face at the plane centre
 sign_k = +1 if k is even else -1
-Xc     = -face_orientation * sign_k * h_over_p * (z_c - B)      # |Xc| <= h/2
+Xc     = -sign_k * h_over_p * (z_c - B)      # |Xc| <= h/2
 ```
 
-Both chains compute the depths with `muraves_lib.reco.depth.plane_depths(cfg, hodoscope,
-view, positions, sizes)`, which reads the parameters below.
+Both chains compute the depths with `muraves_lib.reco.depth.plane_depths(cfg, positions,
+sizes)`, which reads the parameters below. The sign assumes that an (even, odd) strip pair
+shares a "\" face (dz/dx ≈ −0.97), as in the Geant4 geometry. This holds for every
+hodoscope, both views and both chains, because the strip index grows along +z / +y
+everywhere: in the data the Y strips are read in reverse order (`electronics.reverse_strips`,
+issue [#36](https://github.com/muraves/Software/issues/36); see
+`documentation/README.md`).
 
 `depth_correction` is in `shared/reco_parameters.json`, so data and simulation always have
 the same switch and the same h/p:
@@ -70,20 +75,12 @@ the same switch and the same h/p:
 - `h_over_p`: bar height / strip pitch, the nominal geometric value 1/0.97. The data prefer a
   smaller value (about 0.7, MC about 0.85), to be studied before changing it.
 
-`depth_face_orientation` is in each chain file, because the face orientation differs between
-the real detector and the simulation (the data Y view is mirrored). Per hodoscope and view:
-`+1` when an (even, odd) strip pair shares a "\" face (dz/dx ≈ −0.97), as in the simulated
-geometry; `−1` when mirrored; `null` when not measured, so that hodoscope/view gets no
-depth. With the correction enabled, a chain that calls `plane_depths` without this section,
-or without its hodoscope, stops with an error. It is measured from the parity of the lower
-strip of the 2-bar clusters of steep tracks: at slope ≥ +0.8, an even lower strip dominates
-for `+1`, an odd one for `−1`.
-
-- Data (`data/data_parameters.json`; v1, NERO, BLU and ROSSO, all four planes): Z +1, Y −1
-  (93–96 % dominance).
-- Simulation (`simulation/simulation_parameters.json`; Geant4 geometry, NERO, BLU and
-  ROSSO): +1 in both views. The simulation writes the depths in `ClusterDepth_{z,y}{1..4}`
-  (lower-case view, as its other TrackedData branches).
+Before #36 the data Y strip index ran along −y, and the data Y view needed the opposite sign.
+That was set by a per-chain `depth_face_orientation` parameter (data: Z +1, Y −1, measured
+from the parity of the lower strip of 2-bar clusters on steep tracks; simulation: +1), now
+removed: with the Y strips read along +y the data parity is the Geant4 one. The simulation
+writes the depths in `ClusterDepth_{z,y}{1..4}` (lower-case view, as its other TrackedData
+branches).
 
 **Residuals in v2 are taken at the cluster depth.** The `Residue_Track{3p,4p}_*` branches
 are computed at `x_pos + ClusterDepth_*`, while the cluster positions (`ClusterPosition_*`,

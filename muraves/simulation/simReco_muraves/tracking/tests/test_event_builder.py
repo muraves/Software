@@ -126,7 +126,6 @@ GEOMETRY = dict(
     tracking_cfg={},
     strips_cfg={},
     reco_cfg={"depth_correction": {}},
-    detector="NERO",
 )
 
 
