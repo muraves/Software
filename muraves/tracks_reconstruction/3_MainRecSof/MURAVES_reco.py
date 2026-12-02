@@ -113,6 +113,22 @@ def _load_spiroc_mapping(spiroc_cfg: Path) -> list[int]:
 # The Z view (strips measuring z) is labelled "x" in telescope*.cfg.
 _VIEW_OF_LABEL = {"x": "z", "y": "y"}
 
+# Direction of the plane strip index when the boards are read in SPiROC-map order (hybrid
+# STRIP 1 -> 32) and assembled [first board, second board]: the Z modules give +z, the Y
+# modules, mounted the other way round, -y (issue #36, documentation/README.md).
+_MAP_ORDER_DIRECTION = {"z": "+z", "y": "-y"}
+
+
+def _strip_direction(reverse_strips: dict) -> dict[str, str]:
+    """Direction along which the plane strip index k grows in each view ("+z", "+y", ...),
+    from electronics.reverse_strips. Written in the METADATA of the outputs, so that files
+    numbered along -y (before #36) cannot be mistaken for files numbered along +y."""
+    flip = {"+": "-", "-": "+"}
+    return {
+        view: (flip[d[0]] + d[1:]) if reverse_strips[view] else d
+        for view, d in _MAP_ORDER_DIRECTION.items()
+    }
+
 
 def _board_channel_order(
     sorted_channels: Sequence[int],
@@ -365,8 +381,11 @@ def write_root_outputs(
     output_dir: Path | None = None,
     config_files: list[Path] | None = None,
     reco_config_file: Path | None = None,
+    extra_metadata: dict | None = None,
 ) -> tuple[Path, Path]:
-    """Write ROOT TTrees from JSON outputs while preserving jagged event content."""
+    """Write ROOT TTrees from JSON outputs while preserving jagged event content.
+
+    ``extra_metadata`` is added at the top level of the METADATA of both files."""
     import importlib
 
     try:
@@ -562,7 +581,9 @@ def write_root_outputs(
         if all_config_files:
             # Build git + config metadata once and reuse for the second ROOT file
             # to avoid running git subprocess calls and SHA256 twice.
-            meta = root_wrapper.add_metadata_to_root(tmp_path, all_config_files)
+            meta = root_wrapper.add_metadata_to_root(
+                tmp_path, all_config_files, extra_metadata=extra_metadata
+            )
     _t_analyzed_written = time.time()
     print(f"[progress] ROOT export: AnalyzedData written in {_t_analyzed_written - _t_arrays:.2f} s", flush=True)
 
@@ -1650,6 +1671,7 @@ def run_reconstruction(
             mini_summary_json=mini_summary_json,
             config_files=[spiroc_cfg, telescope_cfg, *package_config_paths("data")],
             reco_config_file=reco_config_file,
+            extra_metadata={"strip_direction": _strip_direction(electronics_cfg["reverse_strips"])},
         )
         root_fill_elapsed = max(0.0, time.time() - root_start_wall_time)
 

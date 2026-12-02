@@ -98,7 +98,9 @@ which the reconstruction takes into account; the wiring map is not changed.
 [#36](https://github.com/muraves/Software/issues/36)) have the Y strip index running along $-y$:
 for them use `Phi_3p_Flipped` / `Phi_4p_Flipped` instead of `Phi_3p` / `Phi_4p`. These two
 branches no longer exist in data reconstructed after the correction: `Phi_3p` / `Phi_4p` are
-already the right azimuth.
+already the right azimuth. To tell the two apart, the `METADATA` of every ROOT output made after
+the correction has `strip_direction: {"z": "+z", "y": "+y"}`; older files have no
+`strip_direction` (print it with `muraves/tracks_reconstruction/3_MainRecSof/print_metadata.py`).
 
 Which boards form a view is set by `telescope{color}.cfg` (same folder as the map): row $b$ of the
 file describes board $b$, and the `type` column gives its view and module (`x1`/`x2` for Z,

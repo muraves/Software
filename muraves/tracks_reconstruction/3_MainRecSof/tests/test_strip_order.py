@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from MURAVES_reco import _board_channel_order, _load_spiroc_mapping, _load_telescope_config
+from MURAVES_reco import _board_channel_order, _load_spiroc_mapping, _load_telescope_config, _strip_direction
 from ReadEvent import ReadEvent
 from muraves_lib.reco.cluster_lists import CreateClusterList
 from muraves_lib.reco.reco_config import get_reco_config
@@ -156,3 +156,10 @@ def test_y_plane_is_mirrored(plane):
     assert new.TimeExpansions == old.TimeExpansions
     for new_ids, old_ids in zip(new.StripsID, old.StripsID):
         assert sorted(new_ids) == sorted(63.0 - k for k in old_ids)
+
+
+def test_strip_direction_in_metadata():
+    """The convention written in the METADATA follows electronics.reverse_strips."""
+    assert _strip_direction(ELECTRONICS["reverse_strips"]) == {"z": "+z", "y": "+y"}
+    # the reading before #36 (map order everywhere) numbered Y along -y
+    assert _strip_direction({"z": False, "y": False}) == {"z": "+z", "y": "-y"}

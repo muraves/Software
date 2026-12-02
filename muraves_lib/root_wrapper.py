@@ -170,12 +170,14 @@ def add_metadata_to_root(
     include_config_contents=False,
     max_inline_config_bytes=100_000,
     prebuilt_metadata=None,
+    extra_metadata=None,
 ):
     """Append METADATA to an existing ROOT file without overwriting its contents.
 
     If *prebuilt_metadata* is provided it is written as-is (no git/config
     queries), which avoids redundant work when writing multiple ROOT files
-    in the same run.
+    in the same run. *extra_metadata* (a dict) is added at the top level of
+    newly built metadata, e.g. the strip direction of the data reconstruction.
     """
     if prebuilt_metadata is not None:
         metadata = prebuilt_metadata
@@ -188,6 +190,8 @@ def add_metadata_to_root(
             include_contents=include_config_contents,
             max_inline_bytes=max_inline_config_bytes,
         )
+        if extra_metadata:
+            metadata.update(extra_metadata)
 
     import ROOT
 
