@@ -179,10 +179,14 @@ def test_simulation_configuration():
 
 
 def test_data_configuration():
+    """With the Y strips read in reverse (electronics.reverse_strips, issue #36), the data
+    numbering is the Geant4 one: +1 in both views, as in the simulation."""
     cfg = get_reco_config(chain="data")
+    reverse = {k: v for k, v in cfg["electronics"]["reverse_strips"].items() if not k.startswith("_")}
+    assert reverse == {"z": False, "y": True}
     for hodoscope in HODOSCOPES:
         assert face_orientation_for(cfg, hodoscope, "z") == 1
-        assert face_orientation_for(cfg, hodoscope, "y") == -1
+        assert face_orientation_for(cfg, hodoscope, "y") == 1
     strips = cfg["strips"]
     assert strips["first_strip_pos"] == C0 and strips["adjacent_strips_distance"] == PITCH
 
