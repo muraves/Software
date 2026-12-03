@@ -20,7 +20,7 @@ not here: they stay next to each workflow, e.g. `muraves/tracks_reconstruction/c
 |---|---|
 | `shared/reco_parameters.json` | `detector_geometry`, `reconstruction`, `strips`, `cluster_lists`, `tracking`, `depth_correction` |
 | `data/data_parameters.json` | `electronics`, `raw_files`, `read_event`, `pedestals`, `slow_control`, `data_runtime`, `depth_face_orientation` |
-| `simulation/simulation_parameters.json` | `digitization` |
+| `simulation/simulation_parameters.json` | `digitization`, `depth_face_orientation` |
 
 They are loaded with `muraves_lib.reco.reco_config.get_reco_config(chain=...)`, which
 merges, in order:
@@ -63,10 +63,10 @@ the same switch and the same h/p:
   depths. When `true`, every track quantity (P2 candidate cut, 3p/4p fits, residues, P4
   displacement, scattering angle) uses the depths, and the depth used for each cluster is
   written in the `ClusterDepth_{Z,Y}{1..4}` branches [m] (always written, 0 when not applied).
-  If the correction is enabled and `MakeTracks` is called without depths (a chain not yet
-  connected, e.g. the simulation until
-  [#32](https://github.com/muraves/Software/issues/32)), the tracks are fitted at the plane
-  centre and a warning is logged once per process.
+  Both chains pass the depths (the simulation since
+  [#32](https://github.com/muraves/Software/issues/32)). If the correction is enabled and
+  `MakeTracks` is called without depths, the tracks are fitted at the plane centre and a
+  warning is logged once per process.
 - `h_over_p`: bar height / strip pitch, the nominal geometric value 1/0.97. The data prefer a
   smaller value (about 0.7, MC about 0.85), to be studied before changing it.
 
@@ -81,8 +81,9 @@ for `+1`, an odd one for `−1`.
 
 - Data (`data/data_parameters.json`; v1, NERO, BLU and ROSSO, all four planes): Z +1, Y −1
   (93–96 % dominance).
-- Simulation (Geant4 geometry): +1 in both views; the section is added when the simulation
-  chain passes the depths to `MakeTracks` (#32).
+- Simulation (`simulation/simulation_parameters.json`; Geant4 geometry, NERO, BLU and
+  ROSSO): +1 in both views. The simulation writes the depths in `ClusterDepth_{z,y}{1..4}`
+  (lower-case view, as its other TrackedData branches).
 
 **Residuals in v2 are taken at the cluster depth.** The `Residue_Track{3p,4p}_*` branches
 are computed at `x_pos + ClusterDepth_*`, while the cluster positions (`ClusterPosition_*`,

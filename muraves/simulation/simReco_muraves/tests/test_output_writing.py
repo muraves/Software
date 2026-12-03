@@ -411,7 +411,7 @@ def test_tracking_writes_through_scratch(tmp_path, monkeypatch):
     assert seen["written"] != output and seen["written"].name == output.name
     assert seen["recorded_as"] == output
     assert seen["detector"] == "NERO"
-    assert seen["depth_correction_applied"] is False
+    assert seen["depth_correction_applied"] is True  # method B, #32
     assert seen["destination_empty"]
     assert output.read_bytes() == b"tracked"
     assert mode(output) == file_handler.OUTPUT_FILE_MODE

@@ -51,3 +51,9 @@ class TrackingResult:
     # MURAVES_reco.py, which records the same distinction.
     best_track_4p_is_texp_null_xz: int = -1
     best_track_4p_is_texp_null_xy: int = -1
+
+    # Depth Xc [m] used for each cluster in the track fit (method B), one
+    # list per plane 1..4, as the event's clusters; None when tracking ran
+    # without depths (every cluster at the plane centre).
+    cluster_depths_z: list[list[float]] | None = None
+    cluster_depths_y: list[list[float]] | None = None

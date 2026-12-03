@@ -274,3 +274,148 @@ def test_tracked_record_takes_the_track_clusters_from_the_event():
             ]
             assert getattr(record, f"TrackEnergy_{plane}") == [clusters[i].cluster_energy for i in indices]
             assert getattr(record, f"TrackTime_{plane}") == [clusters[i].cluster_time for i in indices]
+
+
+# ----------------------------------------------------------------------
+# Depth of 2-bar clusters (method B, #32)
+# ----------------------------------------------------------------------
+
+SIM_CFG = get_reco_config(chain="simulation")
+
+
+def two_bar_position(intercept, slope, x, offset, orientation=1):
+    """Position of the 2-bar cluster crossed by the line, where the line
+    crosses the face shared by the two bars: the solution of
+    position + offset = intercept + slope * (x + Xc(position)), with
+    Xc = -orientation * sign_k * h_over_p * (position - B) (depth.py).
+    None when the solution leaves the strip pair it was solved for."""
+    strips = SIM_CFG["strips"]
+    c0 = float(strips["first_strip_pos"])
+    pitch = float(strips["adjacent_strips_distance"])
+    h_over_p = float(SIM_CFG["depth_correction"]["h_over_p"])
+
+    guess = intercept + slope * x - offset
+    k = int((guess - c0) // pitch)
+    boundary = c0 + (k + 0.5) * pitch
+    a = orientation * (1 if k % 2 == 0 else -1) * h_over_p
+    position = (guess + slope * a * boundary) / (1 + slope * a)
+    if int((position - c0) // pitch) != k or abs(position - boundary) < 0.1 * pitch:
+        return None
+    return position
+
+
+def two_bar_event():
+    """A steep straight track whose Z clusters are all 2-bar clusters:
+    collinear only when each one is placed at its depth."""
+    slope = 0.3
+    for step in range(200):
+        intercept = 0.001 + 0.0005 * step
+        positions = [two_bar_position(intercept, slope, x, add) for x, add in zip(X_POS, Z_ADD)]
+        if None not in positions:
+            break
+    else:
+        raise AssertionError("no line crossing every plane inside a strip pair")
+
+    clusters = [
+        ClusterRecord(
+            process_id=1, event=10, station=station, cluster_id=0,
+            cluster_multiplicity=1, cluster_energy=30.0,
+            cluster_position=position, cluster_size=size,
+            cluster_time=1.0, cluster_time_spread=0.0,
+            strip_ids=[10, 11][:size], strip_energies=[15.0, 15.0][:size],
+        )
+        for station, position, size in (
+            [(s, p, 2) for s, p in zip((8, 9, 10, 11), positions)]
+            + [(s, -0.03 + SLOPE_XY * x, 1) for s, x in zip((0, 1, 2, 3), X_POS)]
+        )
+    ]
+    return build_tracking_events(clusters)[0]
+
+
+def reconstruct_with_depths(event):
+    return ra.reconstruct_event(
+        event,
+        x_pos=X_POS,
+        z_add=Z_ADD,
+        y_add=Y_ADD,
+        sigma_z=0.004,
+        sigma_y=0.0035,
+        proximity_cut_xz=0.020,
+        proximity_cut_xy=0.0175,
+        tracking_cfg=SIM_CFG["tracking"],
+        strips_cfg=SIM_CFG["strips"],
+        reco_cfg=SIM_CFG,
+        detector="NERO",
+    )
+
+
+def test_two_bar_clusters_are_fitted_at_their_depth():
+    """The simulation passes the depths to MakeTracks, as the data chain does."""
+    assert SIM_CFG["depth_correction"]["enabled"], "test needs the correction enabled"
+    event = two_bar_event()
+
+    with_depths = reconstruct_with_depths(event)
+    without = reconstruct(event)
+
+    assert with_depths.best_track_3p_chi_square_xz == pytest.approx(0.0, abs=1e-9)
+    assert with_depths.best_track_4p_chi_square_xz == pytest.approx(0.0, abs=1e-9)
+    assert with_depths.tracks_xz.slopes_3p[with_depths.best_track_xz_index] == pytest.approx(0.3)
+    assert without.best_track_3p_chi_square_xz > 1e-3
+
+    # 1-strip clusters (here the whole Y view) stay at the plane centre.
+    assert with_depths.cluster_depths_y == [[0.0]] * 4
+    assert all(d[0] != 0.0 for d in with_depths.cluster_depths_z)
+    assert without.cluster_depths_z is None
+
+
+def test_depths_are_those_of_plane_depths():
+    from muraves_lib.reco.depth import plane_depths
+
+    event = two_bar_event()
+    result = reconstruct_with_depths(event)
+    for k, plane in enumerate(("z1", "z2", "z3", "z4")):
+        clusters = getattr(event, plane)
+        assert result.cluster_depths_z[k] == plane_depths(
+            SIM_CFG, "NERO", "z",
+            [c.cluster_position for c in clusters], [c.cluster_size for c in clusters],
+        )
+
+
+def test_config_and_detector_go_together():
+    with pytest.raises(ValueError, match="both or neither"):
+        ra.reconstruct_event(
+            straight_event(), x_pos=X_POS, z_add=Z_ADD, y_add=Y_ADD,
+            sigma_z=0.004, sigma_y=0.0035, proximity_cut_xz=0.020, proximity_cut_xy=0.0175,
+            tracking_cfg=SIM_CFG["tracking"], reco_cfg=SIM_CFG,
+        )
+
+
+def test_depth_parameters_record_the_correction():
+    assert ra.depth_parameters(SIM_CFG, "NERO") == {
+        "depth_correction_applied": True,
+        "depth_face_orientation": {"z": 1, "y": 1},
+        "depth_h_over_p": pytest.approx(SIM_CFG["depth_correction"]["h_over_p"]),
+    }
+
+
+def test_tracked_record_writes_the_cluster_depths():
+    """ClusterDepth_{z,y}{1..4}: the depths of the fit, zeros without them."""
+    from simReco_muraves.io.tracking_root_writer import (
+        build_tracked_event_record,
+        tracked_records_to_root_payload,
+    )
+
+    event = two_bar_event()
+    result = reconstruct_with_depths(event)
+    record = build_tracked_event_record(event, result)
+    for k in range(4):
+        assert getattr(record, f"ClusterDepth_z{k + 1}") == result.cluster_depths_z[k]
+        assert getattr(record, f"ClusterDepth_y{k + 1}") == [0.0]
+
+    payload = tracked_records_to_root_payload([record])
+    for view in ("z", "y"):
+        for plane in range(1, 5):
+            assert f"ClusterDepth_{view}{plane}" in payload
+
+    plain = build_tracked_event_record(event, reconstruct(event))
+    assert plain.ClusterDepth_z2 == [0.0]

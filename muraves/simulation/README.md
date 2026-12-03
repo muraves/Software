@@ -85,6 +85,18 @@ The tracking itself is `MakeTracks` and `TrackAngularCoordinates` from
 `muraves_lib.reco`, the code the data chain runs;
 `simReco_muraves/tracking/` adapts the simulated events to it.
 
+2-bar clusters are fitted at their depth in the plane (method B), as in
+the data chain: `reconstruct_event` computes the depths with
+`muraves_lib.reco.depth.plane_depths` for each plane and view and passes
+them to both `MakeTracks` calls. The switch and h/p are the shared
+`depth_correction` section; the face orientation of the simulated
+geometry is `depth_face_orientation` in
+`muraves_lib/configuration/simulation/simulation_parameters.json` (+1 in
+both views for every hodoscope). TrackedData has the depth used for
+each cluster in `ClusterDepth_{z,y}{1..4}` [m] (0 for clusters fitted at
+the plane centre), the `ClusterDepth_{Z,Y}{1..4}` of the data. See
+`depth_correction` in `muraves_lib/configuration/README.md`.
+
 ### Phase III: Golden Reconstruction
 
 Implemented in:
@@ -398,10 +410,11 @@ checkout, the commit is `unknown`.
 Files written before `METADATA` hold the lineage in a one-entry
 `Metadata` tree (or a `Metadata_json` string); they are still read.
 
-Tracking records `depth_correction_applied: false`: the shared
-configuration enables the depth correction of 2-bar clusters, but the
-simulation does not pass cluster depths to `MakeTracks` yet (#32), and
-`muraves-simTrk` logs a warning saying so.
+Tracking and golden reconstruction from ClusteredData record the depth
+correction of 2-bar clusters: `depth_correction_applied`,
+`depth_face_orientation` (per view) and `depth_h_over_p`. Files made
+before #32 record `depth_correction_applied: false`: their tracks were
+fitted at the plane centre and must not be compared with v2 data.
 
 Note that a golden file made from ClusteredData records one stage fewer
 than one made from TrackedData, so two golden files whose physics
