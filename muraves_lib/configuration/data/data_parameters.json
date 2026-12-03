@@ -3,7 +3,12 @@
   "electronics": {
     "_note": "Readout electronics: number of boards and channels per board.",
     "n_boards": 16,
-    "n_channels": 32
+    "n_channels": 32,
+    "reverse_strips": {
+      "_note": "Per view: read the board strips in the reverse order of spiroc-hybrid-map.cfg (s -> 31 - s). The wiring is the same for all modules, but the Y modules are mounted the other way round: their map order runs along -y (see documentation/README.md); with the reversal the plane strip index grows along +y as in Z and in Geant4, and Y planes are assembled like Z planes (issue #36). The Z view is labelled 'x' in telescope*.cfg.",
+      "z": false,
+      "y": true
+    }
   },
   "raw_files": {
     "_note": "Raw run files: number of events per run for each data type (also part of the raw file names, e.g. slaveData_evts40000_run2500_sr1.gz) and number of events per subrun file.",
@@ -38,11 +43,5 @@
   "data_runtime": {
     "_note": "Command-line defaults of MURAVES_reco.py.",
     "progress_every_default": 1000
-  },
-  "depth_face_orientation": {
-    "_note": "Face orientation of the data hodoscopes for the depth correction (depth_correction in shared/reco_parameters.json). Per hodoscope and view: +1 when an (even, odd) strip pair shares a '\\' face (dz/dx ~ -0.97), as in the simulated geometry; -1 when mirrored; null = not measured, no depth for that hodoscope/view. Measured from the dominant parity of the lower strip of 2-bar clusters at slope >= +0.8 (v1 data, NERO, BLU, ROSSO, all four planes: Z even dominates, Y odd dominates, 93-96 % dominance).",
-    "NERO": {"z": 1, "y": -1},
-    "BLU": {"z": 1, "y": -1},
-    "ROSSO": {"z": 1, "y": -1}
   }
 }

@@ -345,7 +345,6 @@ def reconstruct_with_depths(event):
         tracking_cfg=SIM_CFG["tracking"],
         strips_cfg=SIM_CFG["strips"],
         reco_cfg=SIM_CFG,
-        detector="NERO",
     )
 
 
@@ -376,24 +375,14 @@ def test_depths_are_those_of_plane_depths():
     for k, plane in enumerate(("z1", "z2", "z3", "z4")):
         clusters = getattr(event, plane)
         assert result.cluster_depths_z[k] == plane_depths(
-            SIM_CFG, "NERO", "z",
+            SIM_CFG,
             [c.cluster_position for c in clusters], [c.cluster_size for c in clusters],
         )
 
 
-def test_config_and_detector_go_together():
-    with pytest.raises(ValueError, match="both or neither"):
-        ra.reconstruct_event(
-            straight_event(), x_pos=X_POS, z_add=Z_ADD, y_add=Y_ADD,
-            sigma_z=0.004, sigma_y=0.0035, proximity_cut_xz=0.020, proximity_cut_xy=0.0175,
-            tracking_cfg=SIM_CFG["tracking"], reco_cfg=SIM_CFG,
-        )
-
-
 def test_depth_parameters_record_the_correction():
-    assert ra.depth_parameters(SIM_CFG, "NERO") == {
+    assert ra.depth_parameters(SIM_CFG) == {
         "depth_correction_applied": True,
-        "depth_face_orientation": {"z": 1, "y": 1},
         "depth_h_over_p": pytest.approx(SIM_CFG["depth_correction"]["h_over_p"]),
     }
 

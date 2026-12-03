@@ -25,11 +25,17 @@ def _safe_float(value: str, default: float = 0.0) -> float:
 
 def ReadEvent(
     ADCline: str,
-    stripIndices: Sequence[int],
+    stripIndices: Sequence[int] | Sequence[Sequence[int]],
     events_cfg: dict | None = None,
     electronics_cfg: dict | None = None,
 ) -> EventStruct:
-    """Python port of ReadEvent from ReadEvent.cc."""
+    """Python port of ReadEvent from ReadEvent.cc.
+
+    ``stripIndices`` gives the channel ids in board-strip order: either one list used for every
+    board (the SPiROC map order, as in the C++ code) or one list per board (MURAVES_reco.py,
+    where the Y boards are read in the reverse order, issue #36). The ADC values and the
+    trigger-mask strips of each board follow its own list.
+    """
     adcdata_splitted = ADCline.rstrip("\n").split("\t")
 
     cfg = events_cfg if events_cfg is not None else get_reco_config(chain="data")["read_event"]
@@ -56,7 +62,12 @@ def ReadEvent(
         else 0.0
     )
 
+    per_board = len(stripIndices) > 0 and not isinstance(stripIndices[0], (int, float))
+    if per_board and len(stripIndices) < n_boards:
+        raise ValueError(f"stripIndices has {len(stripIndices)} board lists, expected {n_boards}")
+
     for n in range(n_boards):
+        board_strip_indices = list(stripIndices[n]) if per_board else stripIndices
         base_idx = n * n_info_board
         time_exp_idx = base_idx + time_exp_offset
         trmask_idx = base_idx + trigger_mask_offset
@@ -89,7 +100,7 @@ def ReadEvent(
                 # The strip index is determined by finding the position of the channel number in the stripIndices list. 
                 # If the channel number is not found in stripIndices, a ValueError is raised, and we catch it to ignore that channel for strip indexing. 
                 # This mimics the C++ behavior where missing channels are silently ignored for strip indices.
-                trmask_strip = stripIndices.index(trmask_channel)
+                trmask_strip = board_strip_indices.index(trmask_channel)
                 trmask_strips.append(float(trmask_strip))
             except ValueError:
                 # Keep C++ behavior: missing channel is silently ignored for strip index.
@@ -109,7 +120,7 @@ def ReadEvent(
         # For each strip index in stripIndices, we take the corresponding ADC value from all_adc. 
         # If a strip index is out of bounds for the all_adc list, we use a default value of 0.0. 
         # This ensures that the boards list contains ADC values ordered by strip index,
-        sorted_all_adc = [all_adc[idx] if 0 <= idx < len(all_adc) else 0.0 for idx in stripIndices]
+        sorted_all_adc = [all_adc[idx] if 0 <= idx < len(all_adc) else 0.0 for idx in board_strip_indices]
         boards.append(sorted_all_adc)
 
     return EventStruct(

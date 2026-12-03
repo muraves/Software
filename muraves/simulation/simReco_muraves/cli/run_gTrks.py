@@ -355,7 +355,7 @@ def process_clustered_file(
     print(f"Tracking events : {len(events):,}")
 
     configuration = get_reco_config(chain="simulation")
-    print(f"Depth of 2-bar clusters: {depth_parameters(configuration, geometry.detector)}")
+    print(f"Depth of 2-bar clusters: {depth_parameters(configuration)}")
 
     results = run_tracking_pipeline(
         events,
@@ -369,7 +369,6 @@ def process_clustered_file(
         tracking_cfg=configuration["tracking"],
         strips_cfg=configuration["strips"],
         reco_cfg=configuration,
-        detector=geometry.detector,
     )
 
     print(f"Tracking results: {len(results):,}")
@@ -396,7 +395,7 @@ def process_clustered_file(
                 "proximity_cut_xz": PROXIMITY_CUT_XZ,
                 "proximity_cut_xy": PROXIMITY_CUT_XY,
                 # Method B: 2-bar clusters fitted at their depth (#32).
-                **depth_parameters(configuration, geometry.detector),
+                **depth_parameters(configuration),
             },
             recorded_as=output_file,
         )

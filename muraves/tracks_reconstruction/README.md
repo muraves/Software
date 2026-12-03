@@ -231,6 +231,14 @@ Final stamp target produced by `rule all`:
 Intermediate outputs of the main reconstruction stay in
 `{output_path}/RECONSTRUCTED/{color}/{version}/` (`MURAVES_AnalyzedData_run<N>.root`, `MURAVES_miniRunTree_run<N>.root`, ...).
 
+Every ROOT output carries a `METADATA` string (JSON): git commit and tags, the configuration
+files used (with their content and SHA-256) and `strip_direction`, the direction along which the
+plane strip index grows in each view (`{"z": "+z", "y": "+y"}`). Files without `strip_direction`
+were made before [#36](https://github.com/muraves/Software/issues/36): their Y index runs along
+$-y$ and their azimuth is `Phi_3p_Flipped` / `Phi_4p_Flipped` (see
+[documentation/README.md](../../documentation/README.md)). Print it with
+`python 3_MainRecSof/print_metadata.py <file.root>`; the golden selection copies it to its output.
+
 ### Golden selection output (`Track4p_run<N>.root`)
 
 Tree `Tracks4ptree`, one entry per golden event (`BestTrack_3p_ChiSquare_xz != -1` and `BestTrack_4p_ChiSquare_xz != -1`, as in the original `AnalysisOfCluster_and_tracks4planes.C`). Branch names are the ones of the C++ macro:
