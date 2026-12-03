@@ -7,7 +7,7 @@ import hashlib
 import json
 import os
 import subprocess
-from datetime import datetime
+from datetime import datetime, timezone
 import re
 
 
@@ -54,7 +54,7 @@ def get_git_metadata(repo_dir=None):
     return {
         "algorithms": algorithms,
         "latest_release": latest_release,
-        "generated_at": datetime.utcnow().isoformat(),
+        "generated_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         "commit": commit,
     }
 
@@ -104,7 +104,7 @@ def _build_config_file_metadata(
             continue
 
         size_bytes = os.path.getsize(abs_path)
-        mtime = datetime.utcfromtimestamp(os.path.getmtime(abs_path)).isoformat()
+        mtime = datetime.fromtimestamp(os.path.getmtime(abs_path), timezone.utc).replace(tzinfo=None).isoformat()
         entry.update(
             {
                 "size_bytes": size_bytes,
