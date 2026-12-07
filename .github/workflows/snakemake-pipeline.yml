@@ -95,6 +95,57 @@ jobs:
                --min-events 100 && \
              echo '=== Golden selection validated ===' "
 
+      - name: Check the strip direction of the outputs (#36)
+        run: |
+          docker run --rm -i \
+            -v ${{ github.workspace }}:/workspace \
+            muraves:latest bash -s <<'EOF'
+          set -e
+          source /opt/conda/etc/profile.d/conda.sh && conda activate muraves
+          cd /workspace
+          python - <<'PY'
+          # The outputs of run 2500 must be numbered along +z / +y (METADATA strip_direction)
+          # and must not have the Phi_*_Flipped branches removed by #36.
+          import sys
+          from pathlib import Path
+
+          import ROOT
+          import yaml
+
+          from muraves_lib import root_wrapper
+
+          EXPECTED = {"z": "+z", "y": "+y"}
+          version = yaml.safe_load(open("tag/requirements.yaml"))["version"]
+          out = Path("ci_outputs")
+          files = [
+              out / "RECONSTRUCTED" / "NERO" / version / "MURAVES_AnalyzedData_run2500.root",
+              out / "RECONSTRUCTED" / "NERO" / version / "MURAVES_miniRunTree_run2500.root",
+              out / "GOLDEN_SELECTION" / "NERO" / version / "Track4p_run2500.root",
+          ]
+          errors = []
+          for path in files:
+              if not path.exists():
+                  errors.append(f"{path}: missing")
+                  continue
+              meta = root_wrapper.load_root_metadata(path) or {}
+              if meta.get("strip_direction") != EXPECTED:
+                  errors.append(f"{path}: strip_direction {meta.get('strip_direction')!r}, expected {EXPECTED}")
+              f = ROOT.TFile.Open(str(path))
+              for key in f.GetListOfKeys():
+                  obj = key.ReadObj()
+                  if obj.InheritsFrom("TTree"):
+                      flipped = [b.GetName() for b in obj.GetListOfBranches() if "Flipped" in b.GetName()]
+                      if flipped:
+                          errors.append(f"{path}: tree {key.GetName()} has {flipped}")
+              f.Close()
+              print(f"{path}: checked")
+          if errors:
+              print("\n".join(errors))
+              sys.exit(1)
+          print(f"strip_direction {EXPECTED} in all outputs, no Phi_*_Flipped branch")
+          PY
+          EOF
+
       - name: Comment on failure
         if: failure()
         run: |
