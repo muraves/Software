@@ -87,22 +87,29 @@ def test_read_event_per_board_order():
     trigger = [[31, 0, 5] for _ in range(N_BOARDS)]
     line = _adc_line(adc, trigger, [b + 0.5 for b in range(N_BOARDS)])
 
-    flat = _read(line, sorted_channels)
-    same = _read(line, [sorted_channels] * N_BOARDS)
+    # every board in map order: the reading of the C++ code, before #36
+    old = _read(line, [sorted_channels] * N_BOARDS)
     new = _read(line, order)
 
-    # one list per board, all equal to the map: same as the flat (C++) call
-    assert same.boards == flat.boards and same.TrMask_strips == flat.TrMask_strips
-    assert new.timeExp == flat.timeExp and new.timeStamp == flat.timeStamp == 1234.5
+    assert new.timeExp == old.timeExp and new.timeStamp == old.timeStamp == 1234.5
     for b in range(N_BOARDS):
         if b in {x for pair in Y_PLANE_BOARDS.values() for x in pair}:
-            assert new.boards[b] == flat.boards[b][::-1]
-            assert new.TrMask_strips[b] == [31.0 - s for s in flat.TrMask_strips[b]]
+            assert new.boards[b] == old.boards[b][::-1]
+            assert new.TrMask_strips[b] == [31.0 - s for s in old.TrMask_strips[b]]
         else:
-            assert new.boards[b] == flat.boards[b]
-            assert new.TrMask_strips[b] == flat.TrMask_strips[b]
+            assert new.boards[b] == old.boards[b]
+            assert new.TrMask_strips[b] == old.TrMask_strips[b]
     # hybrid STRIP 1 is channel 31: board strip 0 in map order, 31 when reversed
-    assert flat.TrMask_strips[2][0] == 0.0 and new.TrMask_strips[2][0] == 31.0
+    assert old.TrMask_strips[2][0] == 0.0 and new.TrMask_strips[2][0] == 31.0
+
+
+def test_read_event_needs_one_list_per_board():
+    sorted_channels, _, order = _orders()
+    line = _adc_line([[0] * N_CHANNELS] * N_BOARDS, [[0]] * N_BOARDS, [0.0] * N_BOARDS)
+    with pytest.raises(ValueError, match="one channel list per board"):
+        _read(line, sorted_channels)  # a single list for all boards
+    with pytest.raises(ValueError, match="one channel list per board"):
+        _read(line, order[:-1])
 
 
 def _no_smearing_cluster_cfg():
@@ -146,7 +153,7 @@ def test_y_plane_is_mirrored(plane):
     line = _adc_line(adc, trigger, [100.0 + b for b in range(N_BOARDS)])
 
     cfg = _no_smearing_cluster_cfg()
-    old = _clusters(_read(line, sorted_channels), second, first, cfg)
+    old = _clusters(_read(line, [sorted_channels] * N_BOARDS), second, first, cfg)
     new = _clusters(_read(line, order), first, second, cfg)
 
     assert len(old.ClustersEnergy) == 3

@@ -25,15 +25,15 @@ def _safe_float(value: str, default: float = 0.0) -> float:
 
 def ReadEvent(
     ADCline: str,
-    stripIndices: Sequence[int] | Sequence[Sequence[int]],
+    stripIndices: Sequence[Sequence[int]],
     events_cfg: dict | None = None,
     electronics_cfg: dict | None = None,
 ) -> EventStruct:
     """Python port of ReadEvent from ReadEvent.cc.
 
-    ``stripIndices`` gives the channel ids in board-strip order: either one list used for every
-    board (the SPiROC map order, as in the C++ code) or one list per board (MURAVES_reco.py,
-    where the Y boards are read in the reverse order, issue #36). The ADC values and the
+    ``stripIndices[b]`` lists the channel ids of board b in board-strip order
+    (``_board_channel_order`` in MURAVES_reco.py): the SPiROC map order, reversed for the Y
+    boards (issue #36). The C++ code used one list for every board. The ADC values and the
     trigger-mask strips of each board follow its own list.
     """
     adcdata_splitted = ADCline.rstrip("\n").split("\t")
@@ -62,12 +62,14 @@ def ReadEvent(
         else 0.0
     )
 
-    per_board = len(stripIndices) > 0 and not isinstance(stripIndices[0], (int, float))
-    if per_board and len(stripIndices) < n_boards:
-        raise ValueError(f"stripIndices has {len(stripIndices)} board lists, expected {n_boards}")
+    if len(stripIndices) != n_boards:
+        raise ValueError(
+            f"stripIndices must give one channel list per board: got {len(stripIndices)} entries "
+            f"for {n_boards} boards"
+        )
 
     for n in range(n_boards):
-        board_strip_indices = list(stripIndices[n]) if per_board else stripIndices
+        board_strip_indices = list(stripIndices[n])
         base_idx = n * n_info_board
         time_exp_idx = base_idx + time_exp_offset
         trmask_idx = base_idx + trigger_mask_offset
