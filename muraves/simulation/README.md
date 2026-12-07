@@ -393,7 +393,12 @@ which `muraves_lib.root_wrapper.load_root_metadata` and
   scratch copy), the full git commit and whether the working tree was
   dirty, the package and library versions, and the parameters that
   stage actually used;
-- `simulation_metadata_version`, the layout of this record.
+- `strip_direction`, the direction along which the plane strip index
+  grows in each view: `{"z": "+z", "y": "+y"}`, the Geant4 numbering. The
+  data chain records the same key
+  ([#36](https://github.com/muraves/Software/issues/36)); files made
+  before #36 do not have it, but their numbering is the same;
+- `simulation_metadata_version`, the layout of this record (2 since #36).
 
 ```bash
 muraves-sim --provenance hits_NERO_golden_part000.root

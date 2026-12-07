@@ -271,6 +271,7 @@ def test_the_record_has_the_data_chains_keys_and_ours(monkeypatch):
     assert {"commit", "latest_release", "algorithms", "generated_at"} <= set(metadata)
     assert metadata["detector"] == "ROSSO"
     assert metadata["stages"] == [{"stage": "tracking"}]
+    assert metadata["strip_direction"] == {"z": "+z", "y": "+y"}  # as the data chain (#36)
     assert metadata["simulation_metadata_version"] == pv.METADATA_VERSION
 
     files = metadata["detector_config_files"]
