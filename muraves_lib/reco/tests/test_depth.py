@@ -132,8 +132,7 @@ def test_chains_in_step(chain):
     assert cfg["depth_correction"]["enabled"] is True
     assert cfg["depth_correction"]["h_over_p"] == pytest.approx(NOMINAL_H_OVER_P)
     assert "depth_face_orientation" not in cfg
-    strips = cfg["strips"]
-    assert strips["first_strip_pos"] == C0 and strips["adjacent_strips_distance"] == PITCH
+    assert cfg["strips"]["adjacent_strips_distance"] == PITCH  # first_strip_pos: test_first_strip_pos.py
 
 
 def test_data_strip_direction():
