@@ -673,7 +673,7 @@ def run_reconstruction(
     # additional parameter available in C++ but not used:
     #const int nInfo = 168;
     #const int nChInfo = 5;
-    #const double FirstStripPos = -0.528;
+    #const double FirstStripPos = -0.528;  (now strips.first_strip_pos = -0.51975, centred plane, #40)
     #const double AdiacentStripsDistance = 0.0165;
 
 

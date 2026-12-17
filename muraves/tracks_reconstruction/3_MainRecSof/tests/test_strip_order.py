@@ -132,10 +132,13 @@ def _clusters(event, first, second, cluster_cfg):
 @pytest.mark.parametrize("plane", sorted(Y_PLANE_BOARDS))
 def test_y_plane_is_mirrored(plane):
     """Old Y plane [second, first] in map order vs new [first, second] reversed: same clusters
-    with k -> 63 - k, so position -> -position - pitch, and the same Texp."""
+    with k -> 63 - k, so position -> 2 c0 + 63 pitch - position (= -position with the centred
+    first_strip_pos c0 = -31.5 pitch, #40), and the same Texp."""
     sorted_channels, _, order = _orders()
     first, second = Y_PLANE_BOARDS[plane]
     pitch = float(CFG["strips"]["adjacent_strips_distance"])
+    c0 = float(CFG["strips"]["first_strip_pos"])
+    mirror = 2 * c0 + (int(CFG["strips"]["n_strips"]) - 1) * pitch  # 0 for a centred plane
     ped = 0.0
     adc = [[ped] * N_CHANNELS for _ in range(N_BOARDS)]
     # channel -> board strip in map order
@@ -159,7 +162,7 @@ def test_y_plane_is_mirrored(plane):
     assert len(old.ClustersEnergy) == 3
     assert new.ClustersEnergy == pytest.approx(old.ClustersEnergy)
     assert new.ClustersSize == old.ClustersSize
-    assert new.ClustersPositions == pytest.approx([-p - pitch for p in old.ClustersPositions], abs=1e-12)
+    assert new.ClustersPositions == pytest.approx([mirror - p for p in old.ClustersPositions], abs=1e-12)
     assert new.TimeExpansions == old.TimeExpansions
     for new_ids, old_ids in zip(new.StripsID, old.StripsID):
         assert sorted(new_ids) == sorted(63.0 - k for k in old_ids)

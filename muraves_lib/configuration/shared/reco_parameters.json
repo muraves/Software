@@ -61,8 +61,8 @@
     "proximity_sigma_multiplier": 5.0
   },
   "strips": {
-    "_note": "Strip geometry of one plane: position of the first strip, strip pitch and number of strips.",
-    "first_strip_pos": -0.528,
+    "_note": "Strip geometry of one plane: position of the centre of strip 0, strip pitch and number of strips. The plane is centred: first_strip_pos = -(n_strips - 1) / 2 * pitch, as in Geant4 (#40; was -0.528 = -32 * pitch, half a pitch off).",
+    "first_strip_pos": -0.51975,
     "adjacent_strips_distance": 0.0165,
     "n_strips": 64
   },
