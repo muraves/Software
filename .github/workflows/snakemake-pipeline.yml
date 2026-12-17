@@ -53,7 +53,8 @@ jobs:
                muraves/tracks_reconstruction/3_MainRecSof/tests \
                muraves/simulation/simReco_muraves/tracking/tests/test_reconstruct_event.py \
                muraves/simulation/simReco_muraves/tracking/tests/test_event_builder.py \
-               muraves/simulation/simReco_muraves/tests/test_metadata.py"
+               muraves/simulation/simReco_muraves/tests/test_metadata.py \
+               muraves/simulation/simReco_muraves/tests/test_tracked_root_io.py"
 
       - name: Run Snakemake workflow in container
         run: |

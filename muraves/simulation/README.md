@@ -95,6 +95,24 @@ each cluster in `ClusterDepth_{z,y}{1..4}` [m] (0 for clusters fitted at
 the plane centre), the `ClusterDepth_{Z,Y}{1..4}` of the data. See
 `depth_correction` in `muraves_lib/configuration/README.md`.
 
+Every tree of the simulation (ClusteredData, TrackedData, Tracks4ptree) is
+written as a TTree with `mktree` + `extend` (`simReco_muraves/io/ttree.py`),
+whatever the uproot version: from 5.7, `file[name] = data` would write an
+RNTuple. A TTree branch holds one variable-length level per event, so the
+branches of TrackedData with a list of lists per event are stored as the
+data chain stores them, flat per event, with a counts branch
+([#34](https://github.com/muraves/Software/issues/34)):
+
+| Counts branch | Per | Flat branches |
+|---|---|---|
+| `N4pCandidates_{xz,xy}` | 3-plane track: its plane-4 candidates | `Intercept_4p_*`, `Slope_4p_*`, `chiSquare_4p_*`, `displacement_p4_*`, `cluster_c4_index_*`, `ScatteringAngle_*` |
+| `ClusterNStrips_{z,y}{1..4}` | cluster: its strips | `ClusterStripEnergies_*` |
+
+`Slope_4p_xz` of an event is thus the candidates of its first 3-plane track,
+then those of the second, and so on; `N4pCandidates_xz` says how many each.
+`io/tracked_root_reader.py` puts the lists back (`ak.unflatten`); files
+without the counts branches (written before #34) are read as they are.
+
 ### Phase III: Golden Reconstruction
 
 Implemented in:

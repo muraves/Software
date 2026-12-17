@@ -566,6 +566,8 @@ def clustering(tmp_path, monkeypatch):
         lambda self: {"Event": list(self.event)},
     )
     monkeypatch.setattr(root_writer.uproot, "recreate", TextFile)
+    # The chunk is written with write_ttree (#34); keep it a text file here.
+    monkeypatch.setattr(root_writer, "write_ttree", lambda root_file, name, data: root_file.__setitem__(name, data))
 
     def attach_to_many(paths, **options):
         destination = seen["destination"]

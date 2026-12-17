@@ -6,10 +6,36 @@ from dataclasses import dataclass
 
 from simReco_muraves.models.tracking_event import TrackingEvent
 
-import awkward as ak
 import uproot
 
+from simReco_muraves.io.ttree import flatten_nested, write_ttree
 from simReco_muraves.models.tracking_results import TrackingResult
+
+
+#: Branches of TrackedData with a list of lists per event (#34), stored as the
+#: data chain stores them: flat per event, plus a counts branch.
+#: - N4pCandidates_<view>: per 3-plane track, its number of plane-4 candidates;
+#:   the 4-plane branches hold the candidates of all the tracks in a row.
+#: - ClusterNStrips_<plane>: per cluster, its number of strips;
+#:   ClusterStripEnergies_<plane> holds the strips of all the clusters in a row.
+TRACKED_NESTED_GROUPS = {
+    **{
+        f"N4pCandidates_{view}": [
+            f"Intercept_4p_{view}",
+            f"Slope_4p_{view}",
+            f"chiSquare_4p_{view}",
+            f"displacement_p4_{view}",
+            f"cluster_c4_index_{view}",
+            f"ScatteringAngle_{view}",
+        ]
+        for view in ("xz", "xy")
+    },
+    **{
+        f"ClusterNStrips_{view}{plane}": [f"ClusterStripEnergies_{view}{plane}"]
+        for view in ("z", "y")
+        for plane in range(1, 5)
+    },
+}
 
 
 
@@ -585,16 +611,18 @@ def write_tracked_root(
 ) -> None:
     """
     Write simulated tracking output to a ROOT file
-    with a TTree called 'TrackedData'.
+    with a TTree called 'TrackedData'. Lists of lists are stored flat
+    with a counts branch (TRACKED_NESTED_GROUPS, #34); the reader
+    (io/tracked_root_reader.py) restores them.
     """
 
-    payload = tracked_records_to_root_payload(records)
-
-    for key, value in payload.items():
-        payload[key] = ak.Array(value)
+    payload = flatten_nested(
+        tracked_records_to_root_payload(records),
+        TRACKED_NESTED_GROUPS,
+    )
 
     with uproot.recreate(output_file) as root_file:
-        root_file["TrackedData"] = payload
+        write_ttree(root_file, "TrackedData", payload)
 
         
 

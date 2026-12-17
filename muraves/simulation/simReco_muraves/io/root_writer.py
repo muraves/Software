@@ -6,6 +6,8 @@ import awkward as ak
 import numpy as np
 import uproot
 
+from simReco_muraves.io.ttree import write_ttree
+
 
 class RootWriter:
     """Writes ClusteredData in chunks of about chunk_size clusters.
@@ -217,7 +219,7 @@ class RootWriter:
             output_file
         ) as fout:
 
-            fout["ClusteredData"] = tree_data
+            write_ttree(fout, "ClusteredData", tree_data)
 
         self.written_files.append(output_file)
         self.n_written += n_clusters

@@ -22,6 +22,8 @@ from simReco_muraves.golden_tracking.tracked_result_adapter import (
     TracksCollectionAdapter,
     TrackingResultAdapter,
 )
+from simReco_muraves.io.tracking_root_writer import TRACKED_NESTED_GROUPS
+from simReco_muraves.io.ttree import unflatten_nested
 from simReco_muraves.nested_access import nested_value_or_missing
 
 
@@ -46,7 +48,10 @@ def load_tracked_tree(path: str):
 def _read_arrays(path: str):
     with uproot.open(path) as root_file:
         tree = root_file[TRACKED_TREE_NAME]
-        return tree.arrays(library="ak")
+        return unflatten_nested(
+            tree.arrays(library="ak"),
+            TRACKED_NESTED_GROUPS,
+        )
 
 
 def _has_field(arrays, name: str) -> bool:
