@@ -313,22 +313,25 @@ _SHARED_COUNTER_GROUPS: dict[str, list[str]] = {
     # only appended when the 4th-plane extrapolation lands within the detector acceptance, so
     # its length is <= Ntracks_3p_* and does NOT match it for every event (verified: matches
     # only 9510/40000 xz events and 21566/40000 xy events) -- it keeps its own private counter.
+    # Ntracks_4p_xz/xy (#34): one value per 3-point track, appended next to
+    # Plane4th_isIntercepted in MakeTracks (0 when plane 4 is missed).
     "Track3pGroup_xz": [
         "Intercept_3p_xz", "Slope_3p_xz", "chiSquare_3p_xz",
         "TrackCluster_z1_index", "TrackCluster_z2_index", "TrackCluster_z3_index",
         "Residue_Track3p_z1", "Residue_Track3p_z2", "Residue_Track3p_z3",
-        "TrackEnergy_3p_xz", "Plane4th_isIntercepted_xz",
+        "TrackEnergy_3p_xz", "Plane4th_isIntercepted_xz", "Ntracks_4p_xz",
     ],
     "Track3pGroup_xy": [
         "Intercept_3p_xy", "Slope_3p_xy", "chiSquare_3p_xy",
         "TrackCluster_y1_index", "TrackCluster_y2_index", "TrackCluster_y3_index",
         "Residue_Track3p_y1", "Residue_Track3p_y2", "Residue_Track3p_y3",
-        "TrackEnergy_3p_xy", "Plane4th_isIntercepted_xy",
+        "TrackEnergy_3p_xy", "Plane4th_isIntercepted_xy", "Ntracks_4p_xy",
     ],
 
-    # Per-4-point-candidate branches (flattened nested lists), no pre-existing explicit count
-    # field, but always share the same per-event flattened length within a side (verified, 0
-    # mismatches/40000).
+    # Per-4-point-candidate branches (flattened nested lists): they always share the same
+    # per-event flattened length within a side (verified, 0 mismatches/40000). The inner
+    # lists (one per 3-point track with Plane4th_isIntercepted == 1) have the lengths
+    # Ntracks_4p_<view>[Plane4th_isIntercepted_<view> == 1] (#34).
     "Track4pGroup_xz": [
         "Intercept_4p_xz", "Slope_4p_xz", "chiSquare_4p_xz",
         "displacement_p4_xz", "cluster_c4_index_xz", "ScatteringAngle_xz", 
@@ -1462,6 +1465,11 @@ def run_reconstruction(
                 "TrackEnergy_3p_xz": tracks_xz.TrackEnergy_3p,
                 "Plane4th_isIntercepted_xz": tracks_xz.Plane4th_isIntercepted,
                 "Plane4th_isIntercepted_xy": tracks_xy.Plane4th_isIntercepted,
+                # Plane-4 candidates of each 3-point track (#34): the 4-point branches
+                # below hold, flat, the candidates of the tracks with
+                # Plane4th_isIntercepted == 1, in this order.
+                "Ntracks_4p_xz": tracks_xz.Ntracks_4p,
+                "Ntracks_4p_xy": tracks_xy.Ntracks_4p,
                 "BestChi_xy_index": tracks_xy.BestChi_index,
                 "BestEnergy_xy_index": tracks_xy.BestEnergy_index,
                 "BestChi_xz_index": tracks_xz.BestChi_index,

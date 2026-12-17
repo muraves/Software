@@ -241,6 +241,15 @@ $-y$ and their azimuth is `Phi_3p_Flipped` / `Phi_4p_Flipped` (see
 [documentation/README.md](../../documentation/README.md)). Print it with
 `python 3_MainRecSof/print_metadata.py <file.root>`; the golden selection copies it to its output.
 
+In AnalyzedData the lists of lists are stored flat per event, as in the C++ code: the strips of
+the clusters of a plane in a row (`StripsEnergy_Z1`, ...), with `ClusterSize_Z1` strips per
+cluster; the plane-4 candidates of the 3-point tracks in a row (`Intercept_4p_xz`, ...), with
+`Ntracks_4p_xz`, one count per 3-point track (0 when it misses plane 4): the candidates belong
+to the tracks with `Plane4th_isIntercepted_xz == 1`, in order. `Ntracks_4p_{xz,xy}` is written
+since [#34](https://github.com/muraves/Software/issues/34); in older files the split of the
+candidates among the tracks is lost. The simulation's TrackedData has the same layout (see
+`muraves/simulation/README.md`).
+
 ### Golden selection output (`Track4p_run<N>.root`)
 
 Tree `Tracks4ptree`, one entry per golden event (`BestTrack_3p_ChiSquare_xz != -1` and `BestTrack_4p_ChiSquare_xz != -1`, as in the original `AnalysisOfCluster_and_tracks4planes.C`). Branch names are the ones of the C++ macro:

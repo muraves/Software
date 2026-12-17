@@ -100,18 +100,42 @@ written as a TTree with `mktree` + `extend` (`simReco_muraves/io/ttree.py`),
 whatever the uproot version: from 5.7, `file[name] = data` would write an
 RNTuple. A TTree branch holds one variable-length level per event, so the
 branches of TrackedData with a list of lists per event are stored as the
-data chain stores them, flat per event, with a counts branch
+data chain stores them, flat per event with the same names, and a counts
+branch says how to put the inner lists back
 ([#34](https://github.com/muraves/Software/issues/34)):
 
-| Counts branch | Per | Flat branches |
+| Counts branch | One count per | Flat branches |
 |---|---|---|
-| `N4pCandidates_{xz,xy}` | 3-plane track: its plane-4 candidates | `Intercept_4p_*`, `Slope_4p_*`, `chiSquare_4p_*`, `displacement_p4_*`, `cluster_c4_index_*`, `ScatteringAngle_*` |
-| `ClusterNStrips_{z,y}{1..4}` | cluster: its strips | `ClusterStripEnergies_*` |
+| `Ntracks_4p_{xz,xy}` | 3-plane track: its plane-4 candidates, 0 if it misses plane 4 | `Intercept_4p_*`, `Slope_4p_*`, `chiSquare_4p_*`, `displacement_p4_*`, `cluster_c4_index_*`, `ScatteringAngle_*` |
+| `ClusterSize_{z,y}{1..4}` | cluster: its number of strips | `ClusterStripEnergies_*` |
 
-`Slope_4p_xz` of an event is thus the candidates of its first 3-plane track,
-then those of the second, and so on; `N4pCandidates_xz` says how many each.
-`io/tracked_root_reader.py` puts the lists back (`ak.unflatten`); files
-without the counts branches (written before #34) are read as they are.
+`Slope_4p_xz` of an event is thus the candidates of its first 3-plane track
+on plane 4, then those of the next, and so on. `Ntracks_4p_xz` is
+MakeTracks' `Ntracks_4p`: it has one count per 3-plane track, while the
+4-plane lists exist only for the tracks with `Plane4th_isIntercepted_xz` = 1,
+so their lengths are `Ntracks_4p_xz[Plane4th_isIntercepted_xz == 1]`. The
+six 4-plane branches of a view share one counter, `nTrack4pGroup_xz`, as in
+the data chain.
+
+`io/tracked_root_reader.py` puts the lists back (`io/ttree.py`,
+`unflatten_nested`) and refuses a file whose counts do not add up to the
+values of each event. Files without the counts branches (written before
+#34) are read as they are.
+
+Comparison with the data chain (`MURAVES_reco.py`, AnalyzedData):
+
+- 4-plane candidates: same branch names, same flat layout, same shared
+  counter `nTrack4pGroup_*`, and the same `Ntracks_4p_{xz,xy}`, written by
+  the data chain since #34. Data files made before #34 do not have it: the
+  candidates of an event are in a row with no record of which 3-plane track
+  each belongs to, and that cannot be recovered from the file (only by
+  running the reconstruction again).
+- Strips: in both chains the strips of the clusters of a plane are in a
+  row (`StripsEnergy_Z1` in the data, `ClusterStripEnergies_z1` here), and
+  `ClusterSize` is the number of strips of each cluster (by construction in
+  `CreateClusterList`, which both chains use), so the clusters are rebuilt
+  from it, in the data too. The writer checks that `ClusterSize` matches
+  the strips of every cluster.
 
 ### Phase III: Golden Reconstruction
 

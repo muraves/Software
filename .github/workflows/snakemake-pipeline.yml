@@ -149,6 +149,55 @@ jobs:
           PY
           EOF
 
+      - name: Check that the flat lists of AnalyzedData can be rebuilt (#34)
+        run: |
+          docker run --rm -i \
+            -v ${{ github.workspace }}:/workspace \
+            muraves:latest bash -s <<'EOF'
+          set -e
+          source /opt/conda/etc/profile.d/conda.sh && conda activate muraves
+          cd /workspace
+          python - <<'PY'
+          # Every event of run 2500: Ntracks_4p_<view> has one count per 3-point track, and
+          # the counts of the tracks on plane 4 add up to the flat 4-point candidates;
+          # ClusterSize_<plane> adds up to the flat strips. Otherwise the lists of lists
+          # could not be rebuilt from the file.
+          import sys
+          from pathlib import Path
+
+          import awkward as ak
+          import uproot
+          import yaml
+
+          version = yaml.safe_load(open("tag/requirements.yaml"))["version"]
+          path = Path("ci_outputs") / "RECONSTRUCTED" / "NERO" / version / "MURAVES_AnalyzedData_run2500.root"
+          tree = uproot.open(path)["AnalyzedData"]
+          errors = []
+
+          def check(label, ok):
+              bad = int(ak.sum(~ok))
+              if bad:
+                  errors.append(f"{label}: {bad} of {len(ok)} events do not match")
+
+          for view, planes in (("xz", "Z"), ("xy", "Y")):
+              a = tree.arrays([f"Ntracks_4p_{view}", f"Plane4th_isIntercepted_{view}", f"Ntracks_3p_{view}",
+                               f"Intercept_4p_{view}", f"ScatteringAngle_{view}"])
+              counts, hit = a[f"Ntracks_4p_{view}"], a[f"Plane4th_isIntercepted_{view}"]
+              check(f"len(Ntracks_4p_{view}) == Ntracks_3p_{view}", ak.num(counts) == a[f"Ntracks_3p_{view}"])
+              check(f"Ntracks_4p_{view} is 0 off plane 4", ak.all((hit == 1) | (counts == 0), axis=1))
+              for member in (f"Intercept_4p_{view}", f"ScatteringAngle_{view}"):
+                  check(f"sum(Ntracks_4p_{view}) == len({member})", ak.sum(counts, axis=1) == ak.num(a[member]))
+              for n in range(1, 5):
+                  s = tree.arrays([f"ClusterSize_{planes}{n}", f"StripsEnergy_{planes}{n}"])
+                  check(f"sum(ClusterSize_{planes}{n}) == len(StripsEnergy_{planes}{n})",
+                        ak.sum(s[f"ClusterSize_{planes}{n}"], axis=1) == ak.num(s[f"StripsEnergy_{planes}{n}"]))
+          if errors:
+              print("\n".join(errors))
+              sys.exit(1)
+          print(f"{path}: {tree.num_entries} events, Ntracks_4p and ClusterSize describe the flat lists")
+          PY
+          EOF
+
       - name: Comment on failure
         if: failure()
         run: |
