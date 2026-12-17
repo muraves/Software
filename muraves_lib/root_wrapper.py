@@ -5,6 +5,7 @@ __all__ = ["save_root_with_metadata", "load_root_metadata", "add_metadata_to_roo
 # chain writes METADATA with uproot).
 import hashlib
 import json
+import logging
 import os
 import subprocess
 from datetime import datetime, timezone
@@ -14,48 +15,75 @@ import re
 def git(cmd, cwd=None):
     return subprocess.check_output(cmd, cwd=cwd).decode().strip()
 
+
+# The checkout that contains muraves_lib: both chains run git here, not in the folder the
+# job runs from (#43).
+REPOSITORY_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+# Workflow release tags (vX.n.k, tag/tag.notes). Other tags (e.g. muraves_lib-v0.1.0) are
+# algorithm tags.
+RELEASE_TAG_PATTERN = "v[0-9]*"
+
+_log = logging.getLogger(__name__)
+
+
+def _git_output(args, cwd):
+    """Output of ``git <args>`` in *cwd*, or None if git fails (no checkout, no tag, ...)."""
+    try:
+        return subprocess.check_output(["git", *args], stderr=subprocess.DEVNULL, cwd=cwd).decode().strip()
+    except (subprocess.CalledProcessError, OSError):
+        return None
+
+
 def get_git_metadata(repo_dir=None):
-    """Collect git provenance in as few subprocess calls as possible.
+    """Version of the code that is running, for the METADATA record (#43).
 
-    git runs in *repo_dir* if given, else in the current directory.
+    git runs in *repo_dir* if given, else in the checkout that contains muraves_lib
+    (``REPOSITORY_ROOT``), whatever the current directory. Keys:
+
+    - ``commit``: full hash of HEAD;
+    - ``describe``: ``git describe --tags --dirty --always`` on the release tags, e.g.
+      ``v2.2.0``, or ``v2.2.0-3-gabc1234-dirty`` three commits after v2.2.0 with modified files;
+    - ``release``: the release tag of HEAD itself, None if HEAD is not a tagged release;
+    - ``dirty``: tracked files differ from HEAD (untracked files are ignored, as in describe);
+    - ``latest_release``: the newest release tag contained in HEAD (before #43: the newest tag
+      of the repository, whatever the code that ran);
+    - ``algorithms``: for each algorithm tag ``<algo>-...``, the newest one contained in HEAD;
+    - ``generated_at``: UTC time, naive ISO format.
+
+    Outside a git checkout every git key is None (``algorithms`` empty) and a warning is logged.
     """
+    cwd = REPOSITORY_ROOT if repo_dir is None else repo_dir
 
-    # One call: get all tags with their tagger/commit date, sorted newest first.
-    # Format: "<refname:short> <version:refname:short>"
-    try:
-        raw = subprocess.check_output(
-            ["git", "tag", "--list", "--sort=-version:refname"],
-            stderr=subprocess.DEVNULL,
-            cwd=repo_dir,
-        ).decode().splitlines()
-        all_tags = [t.strip() for t in raw if t.strip()]
-    except (subprocess.CalledProcessError, OSError):
-        all_tags = []
+    commit = _git_output(["rev-parse", "HEAD"], cwd)
+    if commit is None:
+        _log.warning("METADATA: %s is not a git checkout, the code version is not recorded", cwd)
+        describe = release = dirty = latest_release = None
+        merged_tags = []
+    else:
+        describe = _git_output(["describe", "--tags", "--dirty", "--always", "--match", RELEASE_TAG_PATTERN], cwd)
+        release = _git_output(["describe", "--tags", "--exact-match", "--match", RELEASE_TAG_PATTERN, "HEAD"], cwd)
+        status = _git_output(["status", "--porcelain", "--untracked-files=no"], cwd)
+        dirty = None if status is None else bool(status)
+        latest_release = _git_output(["describe", "--tags", "--abbrev=0", "--match", RELEASE_TAG_PATTERN, "HEAD"], cwd)
+        merged = _git_output(["tag", "--list", "--merged", "HEAD", "--sort=-version:refname"], cwd)
+        merged_tags = [t.strip() for t in (merged or "").splitlines() if t.strip()]
+        if latest_release is None:
+            _log.warning("METADATA: no release tag in the history of %s (clone without tags?)", commit)
 
-    # Split into algorithm tags (contain "-") and semver-only tags (no "-").
-    algo_tags = [t for t in all_tags if "-" in t]
-
-    # Build algorithms dict: algo_id -> latest tag for that algo.
+    # Algorithm tags contain "-"; the list is sorted newest first.
     algorithms: dict = {}
-    for tag in algo_tags:
-        algo_id = tag.split("-")[0]
-        if algo_id not in algorithms:          # list is sorted newest-first
-            algorithms[algo_id] = tag
-
-    # Latest release = first tag in the full sorted list (semver-aware sort).
-    latest_release = all_tags[0] if all_tags else None
-
-    # One more call: current short commit hash.
-    try:
-        commit = git(["git", "rev-parse", "--short", "HEAD"], cwd=repo_dir)
-    except (subprocess.CalledProcessError, OSError):
-        commit = None
+    for tag in merged_tags:
+        if "-" in tag:
+            algorithms.setdefault(tag.split("-")[0], tag)
 
     return {
-        "algorithms": algorithms,
-        "latest_release": latest_release,
-        "generated_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         "commit": commit,
+        "describe": describe,
+        "release": release,
+        "dirty": dirty,
+        "latest_release": latest_release,
+        "algorithms": algorithms,
+        "generated_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
     }
 
 

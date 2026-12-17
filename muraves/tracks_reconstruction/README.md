@@ -231,7 +231,9 @@ Final stamp target produced by `rule all`:
 Intermediate outputs of the main reconstruction stay in
 `{output_path}/RECONSTRUCTED/{color}/{version}/` (`MURAVES_AnalyzedData_run<N>.root`, `MURAVES_miniRunTree_run<N>.root`, ...).
 
-Every ROOT output carries a `METADATA` string (JSON): git commit and tags, the configuration
+Every ROOT output carries a `METADATA` string (JSON): the version of the code that ran (`commit`;
+`describe`, e.g. `v2.2.0` or `v2.2.0-3-gabc1234-dirty`; `release`, the tag of the commit itself, or
+`null`; `dirty`, modified tracked files; `latest_release`, the newest release in its history), the configuration
 files used (with their content and SHA-256) and `strip_direction`, the direction along which the
 plane strip index grows in each view (`{"z": "+z", "y": "+y"}`). Files without `strip_direction`
 were made before [#36](https://github.com/muraves/Software/issues/36): their Y index runs along

@@ -380,8 +380,9 @@ which `muraves_lib.root_wrapper.load_root_metadata` and
 `print_metadata.py` read as they read the data chain's files. It holds:
 
 - the data chain's keys, for the stage that wrote the file: `commit`
-  (of this package's checkout), `latest_release`, `algorithms`,
-  `generated_at`, and `detector_config_files`, the reconstruction
+  (of this package's checkout), `describe`, `release`, `dirty`,
+  `latest_release`, `algorithms` (see `muraves_lib.root_wrapper.get_git_metadata`;
+  [#43](https://github.com/muraves/Software/issues/43)), `generated_at`, and `detector_config_files`, the reconstruction
   parameter files with their SHA-256 and content. The NPE/cm
   calibration, when used, is recorded with its SHA-256 only;
 - `detector`, the simulated detector (a required field, see above);

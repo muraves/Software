@@ -36,7 +36,16 @@ def _print_metadata(meta: dict, json_mode: bool, config_only: bool) -> None:
 
     if not config_only:
         print(f"  commit        : {meta.get('commit', 'N/A')}")
-        print(f"  latest_release: {meta.get('latest_release', 'N/A')}")
+        # describe, release and dirty since #43. Before, latest_release was the newest tag of
+        # the repository, not necessarily the version of the code that ran.
+        if "describe" in meta:
+            print(f"  describe      : {meta['describe']}")
+            print(f"  release       : {meta['release'] if meta['release'] else 'none (HEAD is not a tagged release)'}")
+            print(f"  dirty         : {meta['dirty']}")
+            print(f"  latest_release: {meta.get('latest_release', 'N/A')}")
+        else:
+            print("  describe      : not recorded (before #43)")
+            print(f"  latest_release: {meta.get('latest_release', 'N/A')} (newest tag of the repository, before #43)")
         print(f"  generated_at  : {meta.get('generated_at', 'N/A')}")
         # Direction of the plane strip index (issue #36); absent in files made before it,
         # whose Y index runs along -y.

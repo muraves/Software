@@ -48,6 +48,7 @@ jobs:
             "cd /workspace && \
              source /opt/conda/etc/profile.d/conda.sh && conda activate muraves && \
              python -m pytest -p no:cacheprovider -v \
+               muraves_lib/tests \
                muraves_lib/reco/tests \
                muraves/tracks_reconstruction/3_MainRecSof/tests \
                muraves/simulation/simReco_muraves/tracking/tests/test_reconstruct_event.py \
