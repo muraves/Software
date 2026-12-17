@@ -16,6 +16,23 @@
 !               independently of this repository (e.g. installed in the image or in another project).
 !-----------------------------------------------------------------------------
 
+!================ Workflow tag v2.1.0 2026-12-17 ==================================
+|Description:
+| First version for the production of v2 data: v2 data must be produced with v2.1.0 or later,
+| NOT with v2.0.0. No v2 data were produced with v2.0.0, so the data version stays v2
+| (tag/requirements.yaml), although the Y outputs change.
+|  - Y view: the data strips are numbered along +y, as in Z and in Geant4 (new k = 63 - old k);
+|    Y planes are assembled like Z (electronics.reverse_strips in data_parameters.json).
+|    https://github.com/muraves/Software/pull/39 (issue #36)
+|  - Removed depth_face_orientation (introduced in v2.0.0) and the Phi_*_Flipped branches:
+|    with the Y strips along +y, Phi is already the angle defined in the simulation.
+|  - METADATA of data and simulation outputs record strip_direction {z: +z, y: +y}.
+|  - Documentation of the detector layout (documentation/README.md).
+|
+| Known issues: last strip of a plane never clustered (#37); first_strip_pos not centred (#40).
+|
+| More details: https://github.com/muraves/Software/compare/v2.0.0...v2.1.0
+
 !================ Workflow tag v2.0.0 2026-11-27 ==================================
 |Description:
 | v1 data MUST be reprocessed (tag/requirements.yaml: v2): every track quantity changes.
