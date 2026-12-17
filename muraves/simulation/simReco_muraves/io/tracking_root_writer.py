@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import typing
 from dataclasses import dataclass
 
 from simReco_muraves.models.tracking_event import TrackingEvent
 
+import awkward as ak
 import uproot
 
 from simReco_muraves.io.ttree import flatten_nested, write_ttree
@@ -617,14 +619,50 @@ def write_tracked_root(
     """
 
     payload = flatten_nested(
-        tracked_records_to_root_payload(records),
+        _typed_payload(tracked_records_to_root_payload(records)),
         TRACKED_NESTED_GROUPS,
     )
 
     with uproot.recreate(output_file) as root_file:
         write_ttree(root_file, "TrackedData", payload)
 
-        
+
+_LEAF_TYPES = {int: "int64", float: "float64"}
+
+
+def _datashape(hint) -> str:
+    """'var * var * float64' for list[list[float]], 'int64' for int, ..."""
+    depth = 0
+    while typing.get_origin(hint) is list:
+        (hint,) = typing.get_args(hint)
+        depth += 1
+    return "var * " * depth + _LEAF_TYPES[hint]
+
+
+def tracked_branch_types() -> dict[str, str]:
+    """Type of every TrackedData branch, from the fields of TrackedEventRecord."""
+    hints = typing.get_type_hints(TrackedEventRecord)
+    hints["ProcessID"] = hints.pop("process_id")
+    hints["Event"] = hints.pop("event")
+    return {name: _datashape(hint) for name, hint in hints.items()}
+
+
+def _typed_payload(payload: dict) -> dict:
+    """Give every column its declared type (#34). Without it, a column that
+    is empty in every event of the chunk (e.g. no 3-plane track in a view,
+    or no record at all) has type 'unknown': its lists of lists cannot be
+    flattened and mktree has no type for it. The declared types are the
+    ones the non-empty columns have, so every chunk has the same branches."""
+    types = tracked_branch_types()
+    typed = {}
+    for name, values in payload.items():
+        array = ak.Array(values)
+        if name in types:
+            array = ak.enforce_type(array, ak.types.from_datashape(types[name], highlevel=False))
+        typed[name] = array
+    return typed
+
+
 
 def _track_cluster_values(clusters, cluster_indices, attribute):
     """One value per three-plane track: the attribute of that track's

@@ -11,12 +11,14 @@ reader of the golden "tracked" route.
 
 from __future__ import annotations
 
+import dataclasses
+
 import awkward as ak
 import pytest
 import uproot
 
 from muraves_lib.reco.reco_config import get_reco_config
-from simReco_muraves.io.tracked_root_reader import load_tracked_events
+from simReco_muraves.io.tracked_root_reader import _read_arrays, load_tracked_events
 from simReco_muraves.io.tracking_root_writer import (
     TRACKED_NESTED_GROUPS,
     build_tracked_event_record,
@@ -150,6 +152,42 @@ def test_the_tracked_route_reads_the_records(written):
         assert result.tracks_xz.cluster_indices_4 == record.cluster_c4_index_xz
         assert result.tracks_xy.ScatteringAngles == record.ScatteringAngle_xy
         assert result.tracks_xz.chiSquares_4p == record.chiSquare_4p_xz
+
+
+def _branch_types(path):
+    with uproot.open(path) as root_file:
+        tree = root_file["TrackedData"]
+        return tree.num_entries, {name: tree[name].typename for name in tree.keys()}
+
+
+def test_a_chunk_without_tracks_has_the_branches_of_a_full_chunk(written, tmp_path):
+    """A chunk where no event has a 3-plane track (all the 4-plane lists
+    empty) or no record at all: the columns have no element type of their
+    own, the declared ones are used, so every chunk has the same branches."""
+    path, records, _ = written
+    _, full_types = _branch_types(path)
+
+    no_tracks = [
+        dataclasses.replace(
+            record,
+            **{
+                member: []
+                for counts_name, members in TRACKED_NESTED_GROUPS.items()
+                if counts_name.startswith("N4pCandidates_")
+                for member in members
+            },
+        )
+        for record in records
+    ]
+    for name, chunk in (("no_tracks", no_tracks), ("no_records", [])):
+        out = tmp_path / f"{name}.root"
+        write_tracked_root(str(out), chunk)
+        n_entries, types = _branch_types(out)
+        assert n_entries == len(chunk), name
+        assert types == full_types, name
+        if chunk:
+            arrays = _read_arrays(str(out))
+            assert ak.to_list(arrays["Slope_4p_xz"]) == [[] for _ in chunk]
 
 
 def test_a_list_of_lists_is_refused(tmp_path):
