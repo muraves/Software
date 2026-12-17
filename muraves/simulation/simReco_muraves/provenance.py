@@ -327,6 +327,9 @@ def summarize_metadata(metadata: Mapping[str, Any]) -> str:
         f"detector       : {metadata.get('detector', UNKNOWN)}",
         f"strip direction: {metadata.get('strip_direction', UNKNOWN)}",
         f"commit         : {metadata.get('commit') or UNKNOWN}",
+        f"describe       : {metadata.get('describe') or 'not recorded (before #43)'}",
+        f"release        : {metadata.get('release') or 'none'}",
+        f"dirty          : {metadata.get('dirty', UNKNOWN)}",
         f"latest release : {metadata.get('latest_release') or UNKNOWN}",
         f"generated at   : {metadata.get('generated_at', UNKNOWN)}",
     ]
