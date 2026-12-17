@@ -1,7 +1,7 @@
 """Tests of MakeTracks with per-cluster depths (method B).
 
 A straight muon track is generated and, on each plane, a 2-strip cluster is placed where the
-track crosses the face shared by the two bars (simulated geometry, face_orientation = +1).
+track crosses the face shared by the two bars (Geant4 geometry, the only orientation since #36).
 With the depths from cluster_depths the fit must recover the track exactly; without them the
 same clusters do not lie on a line.
 
@@ -46,7 +46,7 @@ def face_crossing(plane: int, q: float, s: float) -> tuple[float, float]:
 
 
 def run(clusters, sizes, with_depths: bool, proximity_cut: float = 5 * SIGMA):
-    depths = [cluster_depths(c, s, C0, PITCH, 1) for c, s in zip(clusters, sizes)] if with_depths else [None] * 4
+    depths = [cluster_depths(c, s, C0, PITCH) for c, s in zip(clusters, sizes)] if with_depths else [None] * 4
     zeros = [[0.0] * len(c) for c in clusters]
     return MakeTracks(
         *clusters,
@@ -78,7 +78,7 @@ TRACKS = [(0.0, 0.3), (0.3, -0.3), (0.1, 0.15)]
 @pytest.mark.parametrize("q, s", TRACKS)
 def test_depths_recover_the_track(q, s):
     clusters, sizes, true_x = make_event(q, s)
-    depths = [cluster_depths(c, z, C0, PITCH, 1)[0] for c, z in zip(clusters, sizes)]
+    depths = [cluster_depths(c, z, C0, PITCH)[0] for c, z in zip(clusters, sizes)]
     assert depths == pytest.approx(true_x, abs=1e-12)
 
     tracks, _ = run(clusters, sizes, with_depths=True)

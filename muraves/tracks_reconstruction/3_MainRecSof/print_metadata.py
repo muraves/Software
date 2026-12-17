@@ -38,6 +38,10 @@ def _print_metadata(meta: dict, json_mode: bool, config_only: bool) -> None:
         print(f"  commit        : {meta.get('commit', 'N/A')}")
         print(f"  latest_release: {meta.get('latest_release', 'N/A')}")
         print(f"  generated_at  : {meta.get('generated_at', 'N/A')}")
+        # Direction of the plane strip index (issue #36); absent in files made before it,
+        # whose Y index runs along -y.
+        direction = meta.get("strip_direction")
+        print(f"  strip_direction: {direction if direction else 'not recorded (before #36: Y along -y)'}")
         algorithms = meta.get("algorithms", {})
         if algorithms:
             print(f"  algorithms    :")

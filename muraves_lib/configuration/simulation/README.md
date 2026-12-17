@@ -5,9 +5,7 @@ Configuration used only by the simulation chain (`muraves/simulation/`).
 - `simulation_parameters.json`: loaded on top of `../shared/reco_parameters.json` by
   `get_reco_config(chain="simulation")`, and may not redefine the shared sections
   (see `../README.md`). Holds the digitization settings (for now, which NPE/cm
-  calibration the path-length digitizer uses by default) and the face orientation of
-  the simulated geometry for the depth correction of 2-bar clusters
-  (`depth_face_orientation`, +1 in both views; see `depth_correction` in `../README.md`).
+  calibration the path-length digitizer uses by default).
 - `npecm_per_run_v1.json`: the per-run, per-plane NPE/cm calibration from good data
   runs (Landau location parameter of path-length-corrected size-1 cluster energy).
   Used by `muraves-simCluster --pe-per-cm-file` (without a path) with `--detector`.

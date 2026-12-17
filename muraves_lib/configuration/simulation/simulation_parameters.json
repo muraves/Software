@@ -3,11 +3,5 @@
   "digitization": {
     "_note": "pe_per_cm_file: the per-run NPE/cm calibration used by the path-length digitizer when --pe-per-cm-file is given without a path. Relative to this folder.",
     "pe_per_cm_file": "npecm_per_run_v1.json"
-  },
-  "depth_face_orientation": {
-    "_note": "Face orientation of the simulated hodoscopes for the depth correction (depth_correction in shared/reco_parameters.json). Per hodoscope and view: +1 when an (even, odd) strip pair shares a '\\' face (dz/dx ~ -0.97); -1 when mirrored; null = no depth for that hodoscope/view. The Geant4 geometry has the same orientation in both views and for every hodoscope: +1 (the data Y view is mirrored, see data/data_parameters.json).",
-    "NERO": {"z": 1, "y": 1},
-    "BLU": {"z": 1, "y": 1},
-    "ROSSO": {"z": 1, "y": 1}
   }
 }

@@ -55,7 +55,14 @@ REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 #: removed or change meaning.
 #:
 #:   1  the data chain's keys, plus detector and stages (review point A2)
-METADATA_VERSION = 1
+#:   2  adds strip_direction (#36)
+METADATA_VERSION = 2
+
+#: Direction along which the plane strip index k grows in each view. In
+#: Geant4 it is +z / +y by construction; the data chain records the same
+#: key, computed from its configuration (MURAVES_reco.py, issue #36), so
+#: the files of both chains are checked the same way.
+STRIP_DIRECTION = {"z": "+z", "y": "+y"}
 
 
 # ----------------------------------------------------------------------
@@ -267,8 +274,8 @@ def build_metadata(
 
     The data chain's keys (metadata_header, built here unless given), so
     that its tools read simulation files too, then: detector, the
-    simulated detector, a required field; stages, the lineage; and
-    simulation_metadata_version.
+    simulated detector, a required field; stages, the lineage;
+    strip_direction, as in the data chain; and simulation_metadata_version.
     """
     if not isinstance(detector, str) or not detector:
         raise ValueError(f"METADATA needs the detector, got {detector!r}")
@@ -276,6 +283,7 @@ def build_metadata(
     metadata = dict(header if header is not None else metadata_header())
     metadata["detector"] = detector
     metadata["stages"] = [dict(entry) for entry in stages]
+    metadata["strip_direction"] = dict(STRIP_DIRECTION)
     metadata["simulation_metadata_version"] = METADATA_VERSION
 
     return metadata
@@ -317,6 +325,7 @@ def summarize_metadata(metadata: Mapping[str, Any]) -> str:
         "format         : METADATA, version "
         f"{metadata.get('simulation_metadata_version', UNKNOWN)}",
         f"detector       : {metadata.get('detector', UNKNOWN)}",
+        f"strip direction: {metadata.get('strip_direction', UNKNOWN)}",
         f"commit         : {metadata.get('commit') or UNKNOWN}",
         f"latest release : {metadata.get('latest_release') or UNKNOWN}",
         f"generated at   : {metadata.get('generated_at', UNKNOWN)}",

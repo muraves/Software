@@ -13,7 +13,7 @@ from ReadEvent import ReadEvent
 from muraves_lib.reco.cluster_lists import CreateClusterList, DeterministicSmearingRNG
 from muraves_lib.reco.angular_coordinates import TrackAngularCoordinates
 from muraves_lib.reco.tracking import MakeTracks
-from muraves_lib.reco.depth import face_orientation_for, plane_depths
+from muraves_lib.reco.depth import depth_correction_enabled, plane_depths
 from muraves_lib.reco.reco_config import (
     get_reco_config,
     package_config_paths,
@@ -36,14 +36,6 @@ def _mean_rms(values: Sequence[float]) -> tuple[float, float]:
     mean = sum(values) / len(values)
     rms = math.sqrt(sum((value - mean) ** 2 for value in values) / len(values))
     return mean, rms
-
-
-def _mirror_azimuth(phi: float, axis: float = 180.0) -> float:
-    """Reflect an azimuth (degrees, in [0, 360)) around phi == axis."""
-    if phi < 0.0:
-        # Sentinel value (e.g. -1.0) meaning "no track found": leave untouched.
-        return phi
-    return (2.0 * axis - phi) % 360.0
 
 
 def _read_slow_control(
@@ -117,6 +109,55 @@ def _load_spiroc_mapping(spiroc_cfg: Path) -> list[int]:
     return [channels[i] for i in ordered]
 
 
+# Board view labels of telescope*.cfg ("x1", "y2", ...) -> view of the reconstruction.
+# The Z view (strips measuring z) is labelled "x" in telescope*.cfg.
+_VIEW_OF_LABEL = {"x": "z", "y": "y"}
+
+# Direction of the plane strip index when the boards are read in SPiROC-map order (hybrid
+# STRIP 1 -> 32) and assembled [first board, second board]: the Z modules give +z, the Y
+# modules, mounted the other way round, -y (issue #36, documentation/README.md).
+_MAP_ORDER_DIRECTION = {"z": "+z", "y": "-y"}
+
+
+def _strip_direction(reverse_strips: dict) -> dict[str, str]:
+    """Direction along which the plane strip index k grows in each view ("+z", "+y", ...),
+    from electronics.reverse_strips. Written in the METADATA of the outputs, so that files
+    numbered along -y (before #36) cannot be mistaken for files numbered along +y."""
+    flip = {"+": "-", "-": "+"}
+    return {
+        view: (flip[d[0]] + d[1:]) if reverse_strips[view] else d
+        for view, d in _MAP_ORDER_DIRECTION.items()
+    }
+
+
+def _board_channel_order(
+    sorted_channels: Sequence[int],
+    views: Sequence[str],
+    reverse_strips: dict,
+) -> list[list[int]]:
+    """Channel ids in board-strip order (s = 0..31), one list per board.
+
+    ``sorted_channels`` is the SPiROC map order (hybrid STRIP 1..32), shared by all boards.
+    A board of a view with ``reverse_strips[view]`` true is read in the reverse order,
+    s -> 31 - s: the wiring is the same for all modules, but the Y modules are mounted the other
+    way round, so their map order runs along -y (issue #36, documentation/README.md). With the
+    reversal, the plane strip k = 32 * slot + s grows along +y and Y planes are assembled like
+    Z planes (first board of the pair in the first slot).
+    """
+    order: list[list[int]] = []
+    for board, label in enumerate(views):
+        view = _VIEW_OF_LABEL.get(label[:1])
+        if view is None:
+            raise ValueError(f"Board {board}: unknown view label {label!r} in the telescope configuration")
+        if view not in reverse_strips:
+            raise ValueError(f"electronics.reverse_strips has no entry for the {view} view")
+        reverse = reverse_strips[view]
+        if not isinstance(reverse, bool):
+            raise ValueError(f"electronics.reverse_strips.{view} must be true or false, got {reverse!r}")
+        order.append(list(reversed(sorted_channels)) if reverse else list(sorted_channels))
+    return order
+
+
 def _load_telescope_config(telescope_cfg: Path) -> tuple[list[int], list[str]]:
     n_stations: list[int] = []
     views: list[str] = []
@@ -153,8 +194,12 @@ def _load_telescope_config(telescope_cfg: Path) -> tuple[list[int], list[str]]:
 def _load_pedestals(
     pedestal_folder: Path,
     n_boards: int,
-    sorted_channels: Sequence[int],
+    board_channels: Sequence[Sequence[int]],
 ) -> tuple[list[list[float]], list[list[float]], list[list[float]]]:
+    """Pedestals, 1phe values and copy flags per board, in board-strip order.
+
+    ``board_channels[b]`` lists the channel ids of board b in strip order (_board_channel_order).
+    """
     boards_peds: list[list[float]] = []
     boards_onephes: list[list[float]] = []
     boards_is_copy: list[list[float]] = []
@@ -191,7 +236,8 @@ def _load_pedestals(
                     else:
                         is_copy.append(0.0)
 
-        # Keep the same strip ordering used by C++ via sorted channel map.
+        # Same strip ordering as the ADC values (ReadEvent): the board's channel order.
+        sorted_channels = board_channels[board_n]
         sorted_peds = [peds[ch] if 0 <= ch < len(peds) else 0.0 for ch in sorted_channels]
         sorted_onephes = [onephes[ch] if 0 <= ch < len(onephes) else 1.0 for ch in sorted_channels]
         sorted_is_copy = [is_copy[ch] if 0 <= ch < len(is_copy) else 0.0 for ch in sorted_channels]
@@ -335,8 +381,11 @@ def write_root_outputs(
     output_dir: Path | None = None,
     config_files: list[Path] | None = None,
     reco_config_file: Path | None = None,
+    extra_metadata: dict | None = None,
 ) -> tuple[Path, Path]:
-    """Write ROOT TTrees from JSON outputs while preserving jagged event content."""
+    """Write ROOT TTrees from JSON outputs while preserving jagged event content.
+
+    ``extra_metadata`` is added at the top level of the METADATA of both files."""
     import importlib
 
     try:
@@ -532,7 +581,9 @@ def write_root_outputs(
         if all_config_files:
             # Build git + config metadata once and reuse for the second ROOT file
             # to avoid running git subprocess calls and SHA256 twice.
-            meta = root_wrapper.add_metadata_to_root(tmp_path, all_config_files)
+            meta = root_wrapper.add_metadata_to_root(
+                tmp_path, all_config_files, extra_metadata=extra_metadata
+            )
     _t_analyzed_written = time.time()
     print(f"[progress] ROOT export: AnalyzedData written in {_t_analyzed_written - _t_arrays:.2f} s", flush=True)
 
@@ -614,14 +665,10 @@ def run_reconstruction(
     read_events_cfg = cfg["read_event"]
     tracking_cfg = cfg["tracking"]
 
-    # DEPTH OF 2-BAR CLUSTERS (method B, muraves_lib.reco.depth): None = no depths for that view
-    face_orientation_z = face_orientation_for(cfg, color, "z")
-    face_orientation_y = face_orientation_for(cfg, color, "y")
+    # DEPTH OF 2-BAR CLUSTERS (method B, muraves_lib.reco.depth)
     print(
-        f"Depth of 2-bar clusters in the track fit: "
-        f"Z view {'off' if face_orientation_z is None else f'on (face_orientation {face_orientation_z:+d})'}, "
-        f"Y view {'off' if face_orientation_y is None else f'on (face_orientation {face_orientation_y:+d})'}"
-        + (f", h/p {cfg['depth_correction']['h_over_p']:.4f}" if face_orientation_z or face_orientation_y else "")
+        "Depth of 2-bar clusters in the track fit: "
+        + (f"on, h/p {cfg['depth_correction']['h_over_p']:.4f}" if depth_correction_enabled(cfg) else "off")
     )
     # additional parameter available in C++ but not used:
     #const int nInfo = 168;
@@ -652,9 +699,25 @@ def run_reconstruction(
     # The SPiROC mapping file defines the strip-to-channel mapping for each board, which is crucial for correctly interpreting the ADC data and applying pedestals. The C++ code relies on this mapping to reorder channels and access pedestals in the correct order, so we must load it before processing events.
     sorted_channels = _load_spiroc_mapping(spiroc_cfg)
 
+    # Board view labels and stations, from the telescope configuration (row b = board b).
+    telescope_cfg = Path(telescope_config_file)
+    n_stations, views = _load_telescope_config(telescope_cfg)
+    if len(n_stations) < n_boards or len(views) < n_boards:
+        raise ValueError(
+            f"Incomplete telescope configuration in {telescope_cfg}: "
+            f"expected at least {n_boards} board rows, got {len(n_stations)}"
+        )
+
+    # Channel order of each board: the SPiROC map, reversed for the views listed in
+    # electronics.reverse_strips (Y, issue #36). Used for the ADC values, the trigger masks
+    # and the pedestals alike, so that the plane strip index grows along +z / +y.
+    board_channels = _board_channel_order(
+        sorted_channels, views[:n_boards], electronics_cfg["reverse_strips"]
+    )
+
     # Pedestal files contain the baseline ADC values (pedestals) and the conversion factors to photoelectrons (onephes) for each channel. These are essential for calibrating the raw ADC counts into physical energy deposits. The C++ code loads these pedestals before event reconstruction, so we do the same here to ensure that we can apply the correct calibration to each channel's ADC counts during event processing.
     boards_peds, boards_onephes, boards_is1phe_copy = _load_pedestals(
-        pedestal_folder, n_boards, sorted_channels
+        pedestal_folder, n_boards, board_channels
     )
 
     # Build fixed-size NumPy views once; reused for every event in the run.
@@ -676,14 +739,6 @@ def run_reconstruction(
 
         boards_peds_np.append(peds_np)
         boards_onephes_np.append(onephes_np)
-
-    telescope_cfg = Path(telescope_config_file)
-    n_stations, views = _load_telescope_config(telescope_cfg)
-    if len(n_stations) < n_boards or len(views) < n_boards:
-        raise ValueError(
-            f"Incomplete telescope configuration in {telescope_cfg}: "
-            f"expected at least {n_boards} board rows, got {len(n_stations)}"
-        )
 
     # Prepare variables for ADC file reading loop and event reconstruction.
     ev = 0
@@ -746,7 +801,7 @@ def run_reconstruction(
         for event in adc_handle:
             ev += 1
 
-            event_info = ReadEvent(event, sorted_channels, events_cfg=read_events_cfg, electronics_cfg=electronics_cfg)
+            event_info = ReadEvent(event, board_channels, events_cfg=read_events_cfg, electronics_cfg=electronics_cfg)
             timestamp = event_info.timeStamp
 
             if first_timestamp is None:
@@ -888,12 +943,12 @@ def run_reconstruction(
             deposits_p3x = deposits_p3x1 + deposits_p3x2
             deposits_p4x = deposits_p4x1 + deposits_p4x2
 
-            # Y view uses reversed sub-plane concatenation, same was done in the C++ code. 
-            # !!This is a concatenation of lists so it's not commutative!!
-            deposits_p1y = deposits_p1y2 + deposits_p1y1
-            deposits_p2y = deposits_p2y2 + deposits_p2y1
-            deposits_p3y = deposits_p3y2 + deposits_p3y1
-            deposits_p4y = deposits_p4y2 + deposits_p4y1
+            # Y planes are assembled like Z planes: the Y boards are read in reverse strip order
+            # (electronics.reverse_strips), so the plane strip index grows along +y (issue #36).
+            deposits_p1y = deposits_p1y1 + deposits_p1y2
+            deposits_p2y = deposits_p2y1 + deposits_p2y2
+            deposits_p3y = deposits_p3y1 + deposits_p3y2
+            deposits_p4y = deposits_p4y1 + deposits_p4y2
 
 	        #/////////////////////////////////////////////////////////////////////////////////////
 	        #//////////////////////////////////            ///////////////////////////////////////
@@ -963,11 +1018,11 @@ def run_reconstruction(
                 s1,
                 s2,
                 s3,
-                texp_1y2,
                 texp_1y1,
-                # board 2 and 3 are y1 sub-planes, note the reversed order for y views
-                _safe_get(trigger_mask_strips, 3),
+                texp_1y2,
+                # boards 2 and 3 are the sub-planes of plane Y1, in the same order as Z
                 _safe_get(trigger_mask_strips, 2),
+                _safe_get(trigger_mask_strips, 3),
                 smearing_rng=smearing_rng,
                 cluster_cfg=cluster_lists_cfg,
                 strips_cfg=strips_cfg,
@@ -977,11 +1032,11 @@ def run_reconstruction(
                 s1,
                 s2,
                 s3,
-                texp_2y2,
                 texp_2y1,
-                # board 6 and 7 are y2 sub-planes, note the reversed order for y views
-                _safe_get(trigger_mask_strips, 7),
+                texp_2y2,
+                # boards 6 and 7 are the sub-planes of plane Y2, in the same order as Z
                 _safe_get(trigger_mask_strips, 6),
+                _safe_get(trigger_mask_strips, 7),
                 smearing_rng=smearing_rng,
                 cluster_cfg=cluster_lists_cfg,
                 strips_cfg=strips_cfg,
@@ -991,11 +1046,11 @@ def run_reconstruction(
                 s1,
                 s2,
                 s3,
-                texp_3y2,
                 texp_3y1,
-                # board 10 and 11 are y3 sub-planes, note the reversed order for y views
-                _safe_get(trigger_mask_strips, 11),
+                texp_3y2,
+                # boards 10 and 11 are the sub-planes of plane Y3, in the same order as Z
                 _safe_get(trigger_mask_strips, 10),
+                _safe_get(trigger_mask_strips, 11),
                 smearing_rng=smearing_rng,
                 cluster_cfg=cluster_lists_cfg,
                 strips_cfg=strips_cfg,
@@ -1005,11 +1060,11 @@ def run_reconstruction(
                 s1,
                 s2,
                 s3,
-                texp_4y2,
                 texp_4y1,
-                # board 14 and 15 are y4 sub-planes, note the reversed order for y views
-                _safe_get(trigger_mask_strips, 15),
+                texp_4y2,
+                # boards 14 and 15 are the sub-planes of plane Y4, in the same order as Z
                 _safe_get(trigger_mask_strips, 14),
+                _safe_get(trigger_mask_strips, 15),
                 smearing_rng=smearing_rng,
                 cluster_cfg=cluster_lists_cfg,
                 strips_cfg=strips_cfg,
@@ -1065,14 +1120,14 @@ def run_reconstruction(
 ####################################################################################################################################
 ############################################ DEEPLEY CHECKED UP TO HERE ############################################################
 ####################################################################################################################################
-            # Depth Xc of each cluster (non-zero only for 2-bar clusters, and only when the view's
+            # Depth Xc of each cluster (non-zero only for 2-bar clusters, and only when the
             # correction is on); the track fit uses the point (x_pos + Xc, position + add).
             depths_z = [
-                plane_depths(cfg, color, "z", r.ClustersPositions, r.ClustersSize)
+                plane_depths(cfg, r.ClustersPositions, r.ClustersSize)
                 for r in (results_p1x, results_p2x, results_p3x, results_p4x)
             ]
             depths_y = [
-                plane_depths(cfg, color, "y", r.ClustersPositions, r.ClustersSize)
+                plane_depths(cfg, r.ClustersPositions, r.ClustersSize)
                 for r in (results_p1y, results_p2y, results_p3y, results_p4y)
             ]
 
@@ -1458,8 +1513,6 @@ def run_reconstruction(
                 "Theta_4p": theta_4p,
                 "Phi_3p": phi_3p,
                 "Phi_4p": phi_4p,
-                "Phi_3p_Flipped": _mirror_azimuth(phi_3p),
-                "Phi_4p_Flipped": _mirror_azimuth(phi_4p),
     
                 "BestTrack_3p_xy_index": best_track_xy_ind,
                 "BestTrack_3p_xz_index": best_track_xz_ind,
@@ -1618,6 +1671,7 @@ def run_reconstruction(
             mini_summary_json=mini_summary_json,
             config_files=[spiroc_cfg, telescope_cfg, *package_config_paths("data")],
             reco_config_file=reco_config_file,
+            extra_metadata={"strip_direction": _strip_direction(electronics_cfg["reverse_strips"])},
         )
         root_fill_elapsed = max(0.0, time.time() - root_start_wall_time)
 

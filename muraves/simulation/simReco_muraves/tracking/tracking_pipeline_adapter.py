@@ -23,7 +23,6 @@ def run_tracking_pipeline(
     tracking_cfg: dict,
     strips_cfg: dict | None = None,
     reco_cfg: dict | None = None,
-    detector: str | None = None,
 ) -> list[TrackingResult]:
     """
     Run MURAVES tracking reconstruction on the events the caller built
@@ -32,8 +31,8 @@ def run_tracking_pipeline(
     from the clusters, so that each caller pairs results with the very
     events they came from (review point A8 of PR #26).
 
-    reco_cfg (the simulation chain's configuration) and detector turn on
-    the depth of 2-bar clusters in the fit (method B), as in the data chain.
+    reco_cfg (the simulation chain's configuration) turns on the depth of
+    2-bar clusters in the fit (method B), as in the data chain.
     """
 
     results: list[TrackingResult] = []
@@ -52,7 +51,6 @@ def run_tracking_pipeline(
             tracking_cfg=tracking_cfg,
             strips_cfg=strips_cfg,
             reco_cfg=reco_cfg,
-            detector=detector,
         )
 
         results.append(result)

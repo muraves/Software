@@ -89,10 +89,8 @@ The tracking itself is `MakeTracks` and `TrackAngularCoordinates` from
 the data chain: `reconstruct_event` computes the depths with
 `muraves_lib.reco.depth.plane_depths` for each plane and view and passes
 them to both `MakeTracks` calls. The switch and h/p are the shared
-`depth_correction` section; the face orientation of the simulated
-geometry is `depth_face_orientation` in
-`muraves_lib/configuration/simulation/simulation_parameters.json` (+1 in
-both views for every hodoscope). TrackedData has the depth used for
+`depth_correction` section, the same for data and simulation (there is
+no per-chain face orientation since #36). TrackedData has the depth used for
 each cluster in `ClusterDepth_{z,y}{1..4}` [m] (0 for clusters fitted at
 the plane centre), the `ClusterDepth_{Z,Y}{1..4}` of the data. See
 `depth_correction` in `muraves_lib/configuration/README.md`.
@@ -395,7 +393,12 @@ which `muraves_lib.root_wrapper.load_root_metadata` and
   scratch copy), the full git commit and whether the working tree was
   dirty, the package and library versions, and the parameters that
   stage actually used;
-- `simulation_metadata_version`, the layout of this record.
+- `strip_direction`, the direction along which the plane strip index
+  grows in each view: `{"z": "+z", "y": "+y"}`, the Geant4 numbering. The
+  data chain records the same key
+  ([#36](https://github.com/muraves/Software/issues/36)); files made
+  before #36 do not have it, but their numbering is the same;
+- `simulation_metadata_version`, the layout of this record (2 since #36).
 
 ```bash
 muraves-sim --provenance hits_NERO_golden_part000.root
@@ -411,8 +414,9 @@ Files written before `METADATA` hold the lineage in a one-entry
 `Metadata` tree (or a `Metadata_json` string); they are still read.
 
 Tracking and golden reconstruction from ClusteredData record the depth
-correction of 2-bar clusters: `depth_correction_applied`,
-`depth_face_orientation` (per view) and `depth_h_over_p`. Files made
+correction of 2-bar clusters: `depth_correction_applied` and
+`depth_h_over_p` (files made before #36 also record a
+`depth_face_orientation`, +1 in both views). Files made
 before #32 record `depth_correction_applied: false`: their tracks were
 fitted at the plane centre and must not be compared with v2 data.
 
