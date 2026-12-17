@@ -18,7 +18,7 @@ def git(cmd, cwd=None):
 
 # The checkout that contains muraves_lib: both chains run git here, not in the folder the
 # job runs from (#43).
-REPOSITORY_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPOSITORY_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 # Workflow release tags (vX.n.k, tag/tag.notes). Other tags (e.g. muraves_lib-v0.1.0) are
 # algorithm tags.
 RELEASE_TAG_PATTERN = "v[0-9]*"
