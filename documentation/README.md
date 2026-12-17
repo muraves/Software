@@ -63,7 +63,8 @@ Confirmed on site (NERO):
 In the reconstruction each view of a plane is one row of 64 strips, numbered by the plane strip
 index $k = 32 \cdot \text{slot} + s$: $s = 0..31$ is the strip of the board, and the slot (0 or 1)
 says which of the two boards of the view it comes from. The position of strip $k$ is
-$-0.528~\text{m} + k \cdot 16.5~\text{mm}$, so $k$ must grow along $+z$ (Z view) and $+y$ (Y view).
+$-519.75~\text{mm} + k \cdot 16.5~\text{mm}$ (the plane is centred, as in Geant4:
+[#40](https://github.com/muraves/Software/issues/40)), so $k$ must grow along $+z$ (Z view) and $+y$ (Y view).
 
 - **Wiring:** identical on every module, Z and Y: hybrid STRIP $n$ ↔ the same SPiROC channel
   (the one `spiroc-hybrid-map.cfg`, in `muraves_lib/configuration/data/electronics_mapping/`).

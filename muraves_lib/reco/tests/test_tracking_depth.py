@@ -21,7 +21,7 @@ from muraves_lib.reco.depth import NOMINAL_H_OVER_P, cluster_depths
 import muraves_lib.reco.tracking as tracking_module
 from muraves_lib.reco.tracking import MakeTracks
 
-C0 = -0.528
+C0 = -0.51975
 PITCH = 0.0165
 H = NOMINAL_H_OVER_P * PITCH
 X_POS = [-0.26, 0.0, 0.262, 1.492]  # NERO
