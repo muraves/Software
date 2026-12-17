@@ -6,6 +6,8 @@ import numpy as np
 from pathlib import Path
 from typing import Mapping
 
+from simReco_muraves.io.ttree import write_ttree
+
 from .batch_output import (
     GoldenBatch,
     validate_column_lengths,
@@ -135,10 +137,14 @@ def write_golden_root(
                     )
                 )
             else:
-                root_file[tree_name] = _convert_columns(
-                    batch.columns,
-                    ak=ak,
-                    np=np,
+                write_ttree(
+                    root_file,
+                    tree_name,
+                    _convert_columns(
+                        batch.columns,
+                        ak=ak,
+                        np=np,
+                    ),
                 )
         else:
             if not empty_branch_types:

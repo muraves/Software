@@ -31,6 +31,8 @@ def written(monkeypatch, tmp_path):
 
     monkeypatch.setattr(root_writer.RootWriter, "_build_tree_data", build_tree_data)
     monkeypatch.setattr(root_writer.uproot, "recreate", FakeFile)
+    # The chunk is written with write_ttree (#34); record it in the fake file.
+    monkeypatch.setattr(root_writer, "write_ttree", lambda root_file, name, data: root_file.__setitem__(name, data))
     return chunks
 
 

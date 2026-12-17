@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import typing
 from dataclasses import dataclass
 
 from simReco_muraves.models.tracking_event import TrackingEvent
@@ -9,7 +10,49 @@ from simReco_muraves.models.tracking_event import TrackingEvent
 import awkward as ak
 import uproot
 
+from simReco_muraves.io.ttree import NestedGroup, flatten_nested, write_ttree
 from simReco_muraves.models.tracking_results import TrackingResult
+
+
+#: Branches of TrackedData with a list of lists per event (#34), stored as the
+#: data chain stores them: flat per event, with the same names. The counts
+#: branches say how to put the inner lists back:
+#: - Ntracks_4p_<view>: per 3-plane track, its number of plane-4 candidates (0
+#:   when the track misses plane 4), as MakeTracks gives it and as the data chain
+#:   writes it. The 4-plane branches have one inner list per track with
+#:   Plane4th_isIntercepted_<view> = 1, so the inner lengths are the counts of
+#:   those tracks. The six branches share the counter nTrack4pGroup_<view>, as in
+#:   the data chain.
+#: - ClusterSize_<plane>: per cluster, its number of strips (CreateClusterList
+#:   counts each strip it adds), as in the data chain, where ClusterSize_<PLANE>
+#:   gives the clusters of StripsEnergy_<PLANE>; ClusterStripEnergies_<plane>
+#:   holds the strips of all the clusters in a row.
+TRACKED_NESTED_GROUPS = (
+    *(
+        NestedGroup(
+            counts=f"Ntracks_4p_{view}",
+            members=(
+                f"Intercept_4p_{view}",
+                f"Slope_4p_{view}",
+                f"chiSquare_4p_{view}",
+                f"displacement_p4_{view}",
+                f"cluster_c4_index_{view}",
+                f"ScatteringAngle_{view}",
+            ),
+            selector=f"Plane4th_isIntercepted_{view}",
+            shared_counter=f"Track4pGroup_{view}",
+        )
+        for view in ("xz", "xy")
+    ),
+    *(
+        NestedGroup(
+            counts=f"ClusterSize_{view}{plane}",
+            members=(f"ClusterStripEnergies_{view}{plane}",),
+        )
+        for view in ("z", "y")
+        for plane in range(1, 5)
+    ),
+)
 
 
 
@@ -182,6 +225,9 @@ def tracked_records_to_root_payload(
     payload["Plane4th_isIntercepted_xy"] = [
         r.Plane4th_isIntercepted_xy for r in records
     ]
+
+    payload["Ntracks_4p_xz"] = [r.Ntracks_4p_xz for r in records]
+    payload["Ntracks_4p_xy"] = [r.Ntracks_4p_xy for r in records]
 
     payload["ExpectedPosition_OnPlane4th_xz"] = [
         r.ExpectedPosition_OnPlane4th_xz for r in records
@@ -585,18 +631,65 @@ def write_tracked_root(
 ) -> None:
     """
     Write simulated tracking output to a ROOT file
-    with a TTree called 'TrackedData'.
+    with a TTree called 'TrackedData'. Lists of lists are stored flat
+    with a counts branch (TRACKED_NESTED_GROUPS, #34), as in the data
+    chain; the reader (io/tracked_root_reader.py) restores them.
     """
 
-    payload = tracked_records_to_root_payload(records)
-
-    for key, value in payload.items():
-        payload[key] = ak.Array(value)
+    payload = flatten_nested(
+        _typed_payload(tracked_records_to_root_payload(records)),
+        TRACKED_NESTED_GROUPS,
+    )
 
     with uproot.recreate(output_file) as root_file:
-        root_file["TrackedData"] = payload
+        write_ttree(
+            root_file,
+            "TrackedData",
+            payload,
+            shared_counters={
+                group.shared_counter: group.members
+                for group in TRACKED_NESTED_GROUPS
+                if group.shared_counter
+            },
+        )
 
-        
+
+_LEAF_TYPES = {int: "int64", float: "float64"}
+
+
+def _datashape(hint) -> str:
+    """'var * var * float64' for list[list[float]], 'int64' for int, ..."""
+    depth = 0
+    while typing.get_origin(hint) is list:
+        (hint,) = typing.get_args(hint)
+        depth += 1
+    return "var * " * depth + _LEAF_TYPES[hint]
+
+
+def tracked_branch_types() -> dict[str, str]:
+    """Type of every TrackedData branch, from the fields of TrackedEventRecord."""
+    hints = typing.get_type_hints(TrackedEventRecord)
+    hints["ProcessID"] = hints.pop("process_id")
+    hints["Event"] = hints.pop("event")
+    return {name: _datashape(hint) for name, hint in hints.items()}
+
+
+def _typed_payload(payload: dict) -> dict:
+    """Give every column its declared type (#34). Without it, a column that
+    is empty in every event of the chunk (e.g. no 3-plane track in a view,
+    or no record at all) has type 'unknown': its lists of lists cannot be
+    flattened and mktree has no type for it. The declared types are the
+    ones the non-empty columns have, so every chunk has the same branches."""
+    types = tracked_branch_types()
+    typed = {}
+    for name, values in payload.items():
+        array = ak.Array(values)
+        if name in types:
+            array = ak.enforce_type(array, ak.types.from_datashape(types[name], highlevel=False))
+        typed[name] = array
+    return typed
+
+
 
 def _track_cluster_values(clusters, cluster_indices, attribute):
     """One value per three-plane track: the attribute of that track's
@@ -706,6 +799,9 @@ def build_tracked_event_record(
 
         Plane4th_isIntercepted_xz=result.tracks_xz.Plane4th_isIntercepted,
         Plane4th_isIntercepted_xy=result.tracks_xy.Plane4th_isIntercepted,
+
+        Ntracks_4p_xz=result.tracks_xz.Ntracks_4p,
+        Ntracks_4p_xy=result.tracks_xy.Ntracks_4p,
 
         BestChi_xz_index=result.tracks_xz.BestChi_index,
         BestEnergy_xz_index=result.tracks_xz.BestEnergy_index,
@@ -873,6 +969,9 @@ class TrackedEventRecord:
 
     Plane4th_isIntercepted_xz: list[int]
     Plane4th_isIntercepted_xy: list[int]
+
+    Ntracks_4p_xz: list[int]
+    Ntracks_4p_xy: list[int]
 
     BestChi_xz_index: int
     BestEnergy_xz_index: int
